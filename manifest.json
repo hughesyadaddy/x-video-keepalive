@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "X Video Keepalive",
+  "version": "1.7.7",
+  "description": "Stops X (Twitter) from pausing videos you started, and adds YouTube-style keys plus F/Escape for Windowed Fullscreen for Videos on every site; pauses a video that goes 20% off screen or is swiped away.",
+  "minimum_chrome_version": "111",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "xvk-test",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node run-local.js"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "puppeteer-core": "^24.43.1"
+  },
+  "private": true
+}

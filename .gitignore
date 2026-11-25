@@ -1,0 +1,17 @@
+# Test browser profile and session cookies (secrets)
+test/profile/
+test/cookies.json
+cookies*.json
+*.cookies
+.env
+.env.*
+*.pem
+*.key
+
+# Dependencies
+node_modules/
+
+# Stray logs / junk
+test/.json
+*.log
+.DS_Store
