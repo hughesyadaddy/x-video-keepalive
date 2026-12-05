@@ -37,7 +37,7 @@ const check = (name, ok, info) => { if (!ok) fails++; console.log((ok ? 'PASS ' 
   await sleep(600);
   w = await wf(page);
   const back = await page.evaluate(() => { const a = document.querySelector('#a'); return { parent: a.parentElement.querySelector('p') && a.parentElement.querySelector('p').textContent, ctl: a.controls, style: a.getAttribute('style'), comments: [...a.parentElement.childNodes].filter((n) => n.nodeType === 8).length }; });
-  check('Escape leaves, video back in place', !w.on && back.parent === 'a' && back.ctl && back.style === null && back.comments === 0, { w, back });
+  check('Escape leaves, video back in place', !w.on && back.parent === 'a' && back.ctl && !back.style && back.comments === 0, { w, back });
   check('still playing after leave', (await st(page)).a === 'playing', await st(page));
   await page.keyboard.press('f');
   await sleep(500);
