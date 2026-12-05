@@ -1,8 +1,9 @@
-// X Video Keepalive
+// Showrunner
 //
-// One rule: a video YOU started can be paused only by you, or by X scrolling it away.
-// X's player otherwise calls video.pause() on its own 0.1–2.7s after play, and every
-// ~0.3s for as long as the "Windowed Fullscreen for Videos" extension holds the video.
+// Keeps the video you started playing, adds YouTube-style keys and a built-in windowed
+// fullscreen (F) on every site.
+// On X: a video YOU started can be paused only by you, or by X scrolling it away.
+// X's player otherwise calls video.pause() on its own 0.1-2.7s after play.
 // No stack-frame counting; the only stack use is one token check for X's scroll-away
 // teardown, and only on the path that would otherwise drop the call.
 (() => {
@@ -12,12 +13,11 @@
   const nativePause = HTMLMediaElement.prototype.pause;
   const INPUT_BEFORE_PLAY_MS = 1500; // input this long before `play` = you started it
   const USER_PAUSE_MS = 800; // input this long before pause() = you want it paused
-  const EXT_WINDOW_MS = 3000; // X's pause burst after the wffv button resizes the player
+  const EXT_WINDOW_MS = 3000; // X's pause burst after the player is resized by entering/leaving windowed
   const EXT_ROLLING_MS = 1500; // ...kept open while that burst keeps arriving
   const MIN_VISIBLE = 0.3; // under this a video is "off screen" for X's pause rule and key targeting
   const KEEP_VISIBLE = 0.8; // a playing video that drops under this (20% off) is paused
-  const WFFV = '[class*="wffv-"]';
-  const WFFV_BUTTON = '.wffv-windowedFullscreenButton';
+  const BOX_ID = 'xvk-windowed';
   const PLAYER = '[data-testid="videoPlayer"]';
 
   // Debug trail, readable as window.__xvkLog in DevTools. Last 300 entries.
@@ -38,13 +38,9 @@
   const onInput = (e) => {
     if (!e.isTrusted) return;
     if (e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey)) return;
-    if (e.target && e.target.closest && e.target.closest(WFFV)) {
-      extAt = performance.now(); // resizing the player is not a pause request
-    } else {
-      lastInputAt = performance.now();
-      lastInputTarget = e.target;
-      extAt = 0;
-    }
+    lastInputAt = performance.now();
+    lastInputTarget = e.target;
+    extAt = 0;
   };
   ['pointerdown', 'pointerup', 'keydown'].forEach((t) => addEventListener(t, onInput, true));
   // Clicking a video's native controls moves keyboard focus into them, and Chrome then
@@ -62,118 +58,82 @@
   const extActive = (now) =>
     extAt !== 0 && (now - extAt < EXT_WINDOW_MS || now - extLast < EXT_ROLLING_MS);
 
-  // ---- windowed fullscreen (third-party "Windowed Fullscreen for Videos") ---
-  // Measured: that extension moves the <video> into `body > div[position:fixed]` next to
-  // its "Leave windowed fullscreen" button, and gives it native controls. Each timeline
-  // video has an invisible "Enter windowed fullscreen" button inside its top-right corner.
-  const leaveButtonOf = (v) => {
-    const p = v.parentElement;
-    return p && getComputedStyle(p).position === 'fixed' ? p.querySelector(WFFV_BUTTON) : null;
-  };
-  const isWindowed = (v) => !!leaveButtonOf(v);
-  const windowedVideo = () => [...document.querySelectorAll('video')].find(isWindowed);
-  const enterButtonOf = (v) => {
-    // That extension keeps the button-to-video link in a closure, but it marks a video's
-    // button with `data-wffv-mouse-move` whenever the mouse moves over that video's
-    // container. A synthetic mousemove on the video lights up exactly its button.
-    const all = [...document.querySelectorAll(WFFV_BUTTON)].filter(
-      (b) => !(b.parentElement && getComputedStyle(b.parentElement).position === 'fixed' && b.parentElement.querySelector('video'))
-    );
-    all.forEach((b) => b.removeAttribute('data-wffv-mouse-move'));
-    v.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-    const marked = all.find((b) => b.hasAttribute('data-wffv-mouse-move'));
-    if (marked) return marked;
-    // Fallback by geometry. The extension only re-places its buttons on scroll; a player
-    // that moved or resized since load (xhamster's does) leaves the button outside the
-    // video's box. Ask it to re-place them first, then take the button inside the box,
-    // else the one nearest the video's top-right corner (its default spot).
-    document.dispatchEvent(new Event('scroll'));
-    const r = v.getBoundingClientRect();
-    const buttons = all.filter((b) => b.getBoundingClientRect().width > 0);
-    const inside = buttons.find((b) => {
-      const q = b.getBoundingClientRect();
-      return q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom;
-    });
-    if (inside) return inside;
-    let best = null;
-    let bestD = 80; // px; farther than this is some other video's button
-    for (const b of buttons) {
-      const q = b.getBoundingClientRect();
-      const d = Math.hypot(q.right - r.right, q.top - r.top);
-      if (d < bestD) { bestD = d; best = b; }
+  // ---- windowed fullscreen (built in) -------------------------------------
+  // The <video> moves into a fixed, full-viewport black box on <body>; a comment node marks
+  // its place so leaving puts it back exactly where it was. Moving a video pauses it, so a
+  // video that was playing is resumed. Native controls are switched on while windowed.
+  let win = null; // { video, box, holder, style, controls, wasPlaying }
+  const isWindowed = (v) => !!win && win.video === v;
+  const windowedVideo = () => (win && win.video.isConnected ? win.video : undefined);
+  const FIT = [
+    ['position', 'static'], ['width', '100%'], ['height', '100%'], ['max-width', 'none'], ['max-height', 'none'],
+    ['min-width', '0'], ['min-height', '0'], ['margin', '0'], ['top', 'auto'], ['left', 'auto'], ['right', 'auto'], ['bottom', 'auto'],
+    ['object-fit', 'contain'], ['background', '#000'], ['display', 'block'],
+  ];
+  const applyFit = (v) => {
+    for (const [k, val] of FIT) {
+      if (v.style.getPropertyValue(k) !== val || v.style.getPropertyPriority(k) !== 'important') v.style.setProperty(k, val, 'important');
     }
-    return best;
+    unrotate(v);
   };
-  // Debug snapshot of a windowed video's layout (readable in __xvkLog after F).
-  const geometry = (v) => {
-    const rect = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
-    const cs = getComputedStyle(v);
-    const c = v.parentElement;
-    const odd = [];
-    for (let e = c; e && e !== document.documentElement; e = e.parentElement) {
-      const s = getComputedStyle(e);
-      if (s.transform !== 'none' || s.zoom !== '1' || s.contain !== 'none' || s.filter !== 'none' || s.perspective !== 'none') odd.push(tag(e) + ' ' + rect(e) + ' t=' + s.transform + ' z=' + s.zoom + ' c=' + s.contain);
-    }
-    // Column brightness of the actual frame (0-255, 16 bands left to right): a black band
-    // or a thin line that is part of the picture shows up here.
-    let frame = 'n/a';
-    try {
-      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 36;
-      cv.getContext('2d').drawImage(v, 0, 0, 64, 36);
-      const d = cv.getContext('2d').getImageData(0, 0, 64, 36).data;
-      frame = [];
-      for (let b = 0; b < 16; b++) { let sum = 0; for (let x = b * 4; x < b * 4 + 4; x++) for (let y = 0; y < 36; y++) { const i = (y * 64 + x) * 4; sum += d[i] + d[i + 1] + d[i + 2]; } frame.push(Math.round(sum / (4 * 36 * 3))); }
-    } catch (e) { frame = 'err ' + e.message; }
-    const at = (x, y) => document.elementsFromPoint(x, y).slice(0, 4).map((e) => tag(e) + (e.id ? '#' + e.id : '') + ' ' + rect(e));
-    return {
-      vp: [innerWidth, innerHeight], video: rect(v), src: [v.videoWidth, v.videoHeight], frame,
-      atRight: at(innerWidth * 0.85, innerHeight / 2), atMid: at(innerWidth * 0.6, innerHeight / 2), w: cs.width, h: cs.height, pos: cs.position, tf: cs.transform, fit: cs.objectFit, inline: v.getAttribute('style'),
-      container: c && c.id, crect: c && rect(c), videosInContainer: c ? c.querySelectorAll('video').length : -1, odd, windowed: document.documentElement.hasAttribute('data-wffv-windowed-fullscreen'),
-    };
+  const enterWindowed = (v) => {
+    if (win || !v.parentNode || !document.body) return false;
+    const box = document.createElement('div');
+    box.id = BOX_ID;
+    box.style.cssText = 'position:fixed!important;inset:0!important;z-index:2147483647!important;background:#000!important;display:block!important;margin:0!important;padding:0!important;transform:none!important;';
+    const holder = document.createComment('xvk');
+    v.parentNode.insertBefore(holder, v);
+    win = { video: v, box, holder, style: v.getAttribute('style'), controls: v.controls, wasPlaying: !v.paused && !v.ended };
+    extAt = performance.now();
+    document.body.appendChild(box);
+    box.appendChild(v);
+    v.controls = true;
+    applyFit(v);
+    styleWatch.observe(v, { attributes: true, attributeFilter: ['style'] });
+    boxWatch.observe(box, { childList: true });
+    document.documentElement.setAttribute('data-xvk-windowed', '');
+    if (win.wasPlaying) v.play().catch(() => {});
+    log('enter', { src: [v.videoWidth, v.videoHeight] });
+    return true;
   };
-  // X rotates some videos itself with an inline `transform: rotate(±90deg) scale(1.005)` on
-  // the <video> (live streams: it follows the camera orientation and can change mid-stream).
-  // Windowed, that turns the full-screen box into a cropped strip with Chrome's control bar on
-  // its side. While a video is windowed its transform is dropped, so the browser shows it the
-  // default way with the normal bar at the bottom; X's value comes back on leaving. Inline
-  // !important beats the other extension's stylesheet !important, so this needs no new UI.
-  const flat = new WeakMap(); // video -> X's own inline transform (value, priority)
+  const leaveWindowed = () => {
+    if (!win) return false;
+    const { video: v, box, holder, style, controls, wasPlaying } = win;
+    win = null;
+    styleWatch.disconnect();
+    boxWatch.disconnect();
+    extAt = performance.now();
+    flat.delete(v);
+    if (v.parentNode === box && holder.parentNode) holder.parentNode.insertBefore(v, holder);
+    holder.remove();
+    box.remove();
+    if (style === null) v.removeAttribute('style'); else v.setAttribute('style', style);
+    v.controls = controls;
+    document.documentElement.removeAttribute('data-xvk-windowed');
+    if (wasPlaying && v.paused && v.isConnected) v.play().catch(() => {});
+    log('leave', {});
+    return true;
+  };
+  // The site pulled the video out of our box (a re-render): clean up instead of leaving a black box.
+  const boxWatch = new MutationObserver(() => { if (win && win.video.parentNode !== win.box) { const { box, holder } = win; win = null; styleWatch.disconnect(); boxWatch.disconnect(); holder.remove(); box.remove(); document.documentElement.removeAttribute('data-xvk-windowed'); } });
+  // X rotates some videos itself with an inline `transform: rotate(+-90deg) scale(1.005)` on
+  // the <video> (live streams follow the camera orientation and can change mid-stream).
+  // Windowed, that would turn the full-screen box into a cropped strip, so only the turn is
+  // dropped while windowed; X's own style is put back on leaving.
+  const flat = new WeakMap();
   const unrotate = (v) => {
     if (!isWindowed(v)) return;
     const val = v.style.getPropertyValue('transform');
     if (v.style.getPropertyPriority('transform') === 'important') return; // already ours
     const m = /rotate\((-?\d+)deg\)/.exec(val);
-    if (!m || Number(m[1]) % 360 === 0) return; // not inverted: leave it alone
+    if (!m || Number(m[1]) % 360 === 0) return;
     flat.set(v, [val, '']);
-    v.style.setProperty('transform', val.replace(m[0], 'rotate(0deg)'), 'important'); // only the turn goes
+    v.style.setProperty('transform', val.replace(m[0], 'rotate(0deg)'), 'important');
     log('unrotate', { was: val });
   };
-  const rerotate = (v) => {
-    const saved = flat.get(v);
-    if (!saved) return;
-    flat.delete(v);
-    if (saved[0]) v.style.setProperty('transform', saved[0], saved[1]); else v.style.removeProperty('transform');
-  };
-  // X rewrites the inline style whenever it re-renders (and when a stream's orientation
-  // changes), dropping our value: watch the windowed video's style and strip again.
-  const styleWatch = new MutationObserver((ms) => ms.forEach((m) => { if (m.target.style.getPropertyPriority('transform') !== 'important') { flat.delete(m.target); unrotate(m.target); } }));
-  const watchStyle = (v) => styleWatch.observe(v, { attributes: true, attributeFilter: ['style'] });
-  // Entering and leaving are both taken from that extension's own <html> attribute, in the same
-  // task it sets it, before anything is painted: no frame with the turned video. Leaving by any
-  // route (our keys, its button) hands the video back to X with its own transform.
-  new MutationObserver(() => {
-    if (document.documentElement.hasAttribute('data-wffv-windowed-fullscreen')) {
-      const v = windowedVideo();
-      if (v) { watchStyle(v); unrotate(v); }
-    } else document.querySelectorAll('video').forEach(rerotate);
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-wffv-windowed-fullscreen'] });
-  const press = (b) => {
-    log('press', { button: tag(b) });
-    if (!b) return false;
-    extAt = performance.now();
-    b.click();
-    return true;
-  };
+  // X rewrites the inline style on re-render (and when a stream's orientation changes):
+  // put our fit back.
+  const styleWatch = new MutationObserver(() => { if (win) applyFit(win.video); });
 
   // ---- which videos are yours ---------------------------------------------
   const ownedAt = new WeakMap(); // video -> time you started it
@@ -287,10 +247,9 @@
               if (v.volume === 0) v.volume = 1;
               if (v.paused) v.play().catch(() => {});
             }
-            handled = press(win ? leaveButtonOf(v) : enterButtonOf(v));
-            if (!win) { unrotate(v); setTimeout(() => log('geo', geometry(v)), 300); }
+            handled = win ? leaveWindowed() : enterWindowed(v);
             break;
-          case 'Escape': handled = win && press(leaveButtonOf(v)); break;
+          case 'Escape': handled = win && leaveWindowed(); break;
           case ' ': case 'k': case 'K': if (v.paused) v.play().catch(() => {}); else nativePause.call(v); break;
           case 'j': case 'J': seek(-10); break;
           case 'l': case 'L': seek(10); break;
