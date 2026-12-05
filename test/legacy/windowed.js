@@ -1,4 +1,4 @@
-const h = require('./harness');
+const h = require('../harness');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const [URL, TAG] = process.argv.slice(2);
 const dump = (page) => page.evaluate(() => {

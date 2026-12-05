@@ -1,4 +1,4 @@
-const h = require('./harness');
+const h = require('../harness');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const box = (page, id) => page.$eval('#' + id, (v) => { const r = v.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 3 }; });
 (async () => {

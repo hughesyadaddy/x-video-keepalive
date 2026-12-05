@@ -1,4 +1,4 @@
-const h = require('./harness');
+const h = require('../harness');
 const puppeteer = require('puppeteer-core');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const URL = process.argv[2];

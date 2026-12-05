@@ -1,46 +1,49 @@
-# X Video Keepalive
+# Showrunner
 
-Stops X from pausing a video you just started. One rule: a video you started can be
-paused only by you, or by X scrolling it off screen.
+Video keys, keep playing, windowed fullscreen. One small Chrome extension, no settings, no
+tracking, no permissions.
 
-On every site, with the "Windowed Fullscreen for Videos" extension installed (the pause rule above is x.com only):
-- no pauses while a video is windowed;
-- `F` expands the video under the cursor (that one and no other), starts it and unmutes it;
-  a video X turns with its own CSS rotation (live streams follow the camera) is shown un-turned
-  while windowed, so the browser's default picture and control bar apply; X's rotation returns on exit; `F` or `Escape` while windowed exits;
-- YouTube-style keys on the windowed video, else the video under the pointer, else the one you started: `Space`/`K` play-pause, `J`/`L` ±10s, `←`/`→` ±5s,
-  `0`–`9` jump to 0–90%, `Home`/`End`, `↑`/`↓` volume, `M` mute, `<`/`>` speed, `,`/`.` frame step (paused).
+- **Keep playing on X.** A video you started can be paused only by you, or by X scrolling it
+  away. X's own player stops calling `pause()` on it behind your back.
+- **Windowed fullscreen with `F`.** The video under your pointer fills the browser window, starts
+  playing and unmutes. `F` or `Escape` puts it back exactly where it was. Built in; no second
+  extension needed.
+- **YouTube-style keys on every site**, on the windowed video, else the one under the pointer,
+  else the one you started: `Space`/`K` play-pause, `J`/`L` back/forward 10s, `←`/`→` 5s,
+  `0`-`9` jump to 0-90%, `Home`/`End`, `↑`/`↓` volume, `M` mute, `<`/`>` speed, `,`/`.` frame
+  step while paused.
+- **One video at a time.** Starting a video pauses the others, but an autoplay never stops one
+  you started.
+- **Tidy scrolling.** A playing video that goes more than 20% off screen is paused, whether you
+  scrolled it away or swiped to the next item in a carousel. Not on YouTube, which handles its
+  own mini-player. Switching tabs never pauses anything.
+- Click a video's picture to play or pause it.
 
-On every site: a video that starts playing pauses every other playing video (an autoplay
-never stops one you started, or the windowed one); clicking a video's
-picture toggles play/pause; and a playing video that goes
-more than 20% off screen is paused, whether you scrolled it away or swiped to the next
-item in a carousel (X's media viewer with its arrows). Switching tabs or unfocusing the
-browser does not pause anything.
-
-Debugging: `window.__xvkLog` in DevTools holds the last 300 key/play/pause decisions.
-
-## Testing without touching your Chrome
-
-`cd test && npm install && npm test` runs the extension (and Windowed Fullscreen for Videos
-from your Chrome profile) in a headless, muted Chrome over a local page with three videos:
-one-at-a-time rule, autoplay never stopping your video, F expanding and unmuting the video
-under the cursor, F leaving, F over nothing. Mouse and keys there are trusted input, which
-the Chrome MCP never gave us. X itself needs a login, so X-only behaviour (the pause guard,
-the media viewer) is still checked by hand.
+It collects nothing: see [PRIVACY.md](PRIVACY.md).
 
 ## Install
 
-1. `chrome://extensions` → turn on **Developer mode** (top right).
+From the Chrome Web Store (link goes here once it is live), or from source:
+
+1. `chrome://extensions` → turn on **Developer mode**.
 2. **Load unpacked** → pick this folder.
-3. **Details** → turn on **Allow in Incognito**.
-4. Reload any open x.com tabs.
+3. Reload any open tabs.
 
-Chrome shows a "Disable developer mode extensions" notice at startup for unpacked
-extensions; dismiss it.
+## Testing
 
-## If it stops working
+`cd test && npm install && node standalone.js "/path/to/Chrome"` loads `content.js` alone in a
+headless Chrome over a local page with test videos and checks windowed fullscreen with trusted
+keyboard and mouse input. X itself needs a login, so the X-only behaviour is checked by hand;
+what was measured is in [FINDINGS.md](FINDINGS.md).
 
-X's player code changes. The things this relies on are in `FINDINGS.md`: the one
-string it looks for in a pause call's stack (`teardown`), the `data-testid="videoPlayer"`
-container, and the other extension's `wffv-` class names and button titles.
+## Debugging
+
+`window.__xvkLog` in DevTools holds the last 300 key, play and pause decisions.
+
+## Icons
+
+`icons/make.sh` redraws them with ImageMagick.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -1,4 +1,4 @@
-const h = require('./harness');
+const h = require('../harness');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const { srv, url } = await h.serve();
