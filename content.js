@@ -377,7 +377,10 @@
       }
     });
   };
+  // YouTube: never pause on scroll (Alex, 2026-12-05). Its own player and mini-player handle it.
+  const onYouTube = /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname);
   const scheduleOffscreenCheck = (ms) => {
+    if (onYouTube) return;
     if (!offscreenCheck) offscreenCheck = setTimeout(pauseOffscreen, ms || 150);
   };
   addEventListener('scroll', () => scheduleOffscreenCheck(150), { capture: true, passive: true });
