@@ -38,7 +38,7 @@ exports.launch = async (opts = {}) => {
     args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--no-first-run', ...(opts.args || [])],
   });
   // Installed one by one and awaited: puppeteer's own list form does not await them.
-  for (const p of [XVK, WFFV]) await browser.installExtension(p);
+  for (const p of [XVK]) await browser.installExtension(p);
   await exports.loadCookies(browser);
   return browser;
 };

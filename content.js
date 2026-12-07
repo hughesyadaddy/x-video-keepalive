@@ -1,4 +1,4 @@
-// Brim, by Lokey Labs
+// Lokeyframe, by Lokey Labs
 //
 // Keeps the video you started playing, adds YouTube-style keys and a built-in windowed
 // fullscreen (F) on every site.
@@ -217,9 +217,18 @@
   // track the pointer and pick the video whose box contains it when F is pressed.
   let mx = -1;
   let my = -1;
-  addEventListener('mousemove', (e) => { if (e.isTrusted) { mx = e.clientX; my = e.clientY; } }, { capture: true, passive: true });
-  // Pointer left the page: it is over no video.
-  addEventListener('mouseout', (e) => { if (e.isTrusted && !e.relatedTarget) { mx = -1; my = -1; } }, { capture: true, passive: true });
+  // Any pointer event gives the position (a page that loads, or a tab you come back to, with the
+  // pointer already resting on a video sends mouseover/pointerover but no movement).
+  const track = (e) => { if (e.isTrusted && e.clientX >= 0) { mx = e.clientX; my = e.clientY; } };
+  ['mousemove', 'pointermove', 'mouseover', 'pointerover', 'mousedown', 'pointerdown', 'mouseup', 'wheel', 'dragover'].forEach((t) =>
+    addEventListener(t, track, { capture: true, passive: true }));
+  // Pointer left the page (out through an edge): it is over no video. A mouseout with no
+  // target into another element (shadow roots, iframes) does not count unless it is at the edge.
+  addEventListener('mouseout', (e) => {
+    if (!e.isTrusted || e.relatedTarget) return;
+    if (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= innerWidth - 1 || e.clientY >= innerHeight - 1) { mx = -1; my = -1; }
+  }, { capture: true, passive: true });
+  document.addEventListener('mouseleave', () => { mx = -1; my = -1; }, { passive: true });
   const playerOf = (v) => v.closest(PLAYER) || v;
   const boxOf = (v) => playerOf(v).getBoundingClientRect();
   // is el (from a hit test or a click, so retargeted to the page) part of v's player?
@@ -257,6 +266,77 @@
       vs.find((v) => !v.paused && visibleFraction(v) >= MIN_VISIBLE)
     );
   };
+
+  // ---- expand button -------------------------------------------------------
+  // A small button in the top-right corner of the video under the pointer (and of the screen
+  // while windowed). Click it to enter or leave windowed fullscreen, same as F.
+  const NS = 'http://www.w3.org/2000/svg';
+  const BTN_SIZE = 36;
+  let btn = null;
+  const makeBtn = () => {
+    const b = document.createElement('div');
+    b.id = 'xvk-btn';
+    b.setAttribute('role', 'button');
+    b.setAttribute('tabindex', '-1');
+    b.style.cssText = 'position:fixed!important;z-index:2147483647!important;width:' + BTN_SIZE + 'px!important;height:' + BTN_SIZE + 'px!important;border-radius:8px!important;background:rgba(20,24,28,.78)!important;color:#fff!important;display:none!important;align-items:center!important;justify-content:center!important;cursor:pointer!important;box-shadow:0 1px 6px rgba(0,0,0,.5)!important;margin:0!important;padding:0!important;border:1px solid rgba(255,255,255,.25)!important;transition:background .12s;';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '22');
+    svg.setAttribute('height', '22');
+    svg.style.cssText = 'display:block!important;pointer-events:none!important;';
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', '#fff');
+    path.setAttribute('stroke-width', '2.4');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    b.appendChild(svg);
+    b._path = path;
+    b.addEventListener('mouseenter', () => { b.style.setProperty('background', 'rgba(224,64,120,.95)', 'important'); });
+    b.addEventListener('mouseleave', () => { b.style.setProperty('background', 'rgba(20,24,28,.78)', 'important'); });
+    // The site must never see this click (it would toggle play, open the post...).
+    ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'contextmenu'].forEach((t) =>
+      b.addEventListener(t, (e) => { e.stopPropagation(); }, true));
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.isTrusted) return;
+      if (win) leaveWindowed();
+      else { const v = btnVideo; if (v && v.isConnected) { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
+      hideBtn();
+      updateBtn();
+    }, true);
+    return b;
+  };
+  let btnVideo = null;
+  let btnRaf = 0;
+  const EXPAND = 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5';
+  const SHRINK = 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5';
+  const hideBtn = () => { if (btn) btn.style.setProperty('display', 'none', 'important'); btnVideo = null; };
+  const updateBtn = () => {
+    btnRaf = 0;
+    if (!document.documentElement || document.fullscreenElement) return hideBtn();
+    const v = windowedVideo() || videoUnderPointer();
+    const r = v && (isWindowed(v) ? { top: 0, right: innerWidth, left: 0, width: innerWidth, height: innerHeight } : boxOf(v));
+    if (!v || r.width < 200 || r.height < 110 || r.bottom < 0 || r.top > innerHeight) return hideBtn();
+    if (!btn) btn = makeBtn();
+    if (!btn.isConnected) document.documentElement.appendChild(btn);
+    else if (win && btn.previousSibling !== document.body && document.documentElement.lastChild !== btn) document.documentElement.appendChild(btn);
+    btnVideo = v;
+    btn._path.setAttribute('d', isWindowed(v) ? SHRINK : EXPAND);
+    btn.setAttribute('aria-label', isWindowed(v) ? 'Leave windowed fullscreen' : 'Windowed fullscreen');
+    btn.title = isWindowed(v) ? 'Leave windowed fullscreen (F or Esc)' : 'Windowed fullscreen (F)';
+    const top = Math.max(r.top, 0) + 10;
+    const left = Math.min(r.right, innerWidth) - BTN_SIZE - 10;
+    btn.style.setProperty('top', top + 'px', 'important');
+    btn.style.setProperty('left', left + 'px', 'important');
+    btn.style.setProperty('display', 'flex', 'important');
+  };
+  const queueBtn = () => { if (!btnRaf) btnRaf = requestAnimationFrame(updateBtn); };
+  ['mousemove', 'pointermove', 'mouseover', 'scroll', 'resize'].forEach((t) => addEventListener(t, queueBtn, { capture: true, passive: true }));
+  addEventListener('mouseout', (e) => { if (!e.relatedTarget && (mx < 0)) hideBtn(); }, { capture: true, passive: true });
+  setInterval(() => { if (btn && btn.style.display !== 'none') queueBtn(); }, 500);
 
   // YouTube-style keys. Ours run first and X's player never sees them.
   addEventListener(
