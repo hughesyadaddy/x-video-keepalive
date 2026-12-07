@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Showrunner: Video Keys, Keep Playing, Windowed Fullscreen",
-  "short_name": "Showrunner",
-  "version": "2.0.2",
+  "name": "Lokey Play: Video Keys, Keep Playing, Windowed Fullscreen",
+  "short_name": "Lokey Play",
+  "version": "2.1.0",
   "description": "Stops X from pausing your videos, adds YouTube-style keys and windowed fullscreen (F) on every site, and tidies up when you scroll away.",
   "minimum_chrome_version": "111",
   "icons": {

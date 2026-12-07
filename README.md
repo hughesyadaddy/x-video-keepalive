@@ -1,4 +1,4 @@
-# Showrunner
+# Lokey Play, by Lokey Labs
 
 Video keys, keep playing, windowed fullscreen. One small Chrome extension, no settings, no
 tracking, no permissions.
