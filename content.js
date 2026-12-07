@@ -40,7 +40,18 @@
     try { roots.add(r); playHooks.forEach((h) => r.addEventListener('play', h, true)); } catch (_) {}
     return r;
   };
+  // Shadow roots the server rendered (declarative shadow DOM) never go through attachShadow,
+  // so they are found by walking the page for hosts that have an open root.
+  const scanRoots = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      const r = el.shadowRoot;
+      if (!r) continue;
+      if (!roots.has(r)) { roots.add(r); try { playHooks.forEach((h) => r.addEventListener('play', h, true)); } catch (_) {} }
+      scanRoots(r);
+    }
+  };
   const allVideos = () => {
+    try { scanRoots(document); } catch (_) {}
     const out = [...document.querySelectorAll('video')];
     for (const r of roots) {
       if (!r.host || !r.host.isConnected) { roots.delete(r); continue; }
