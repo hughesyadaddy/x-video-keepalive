@@ -165,18 +165,39 @@
     st.textContent = 'html[data-xvk-windowed],html[data-xvk-windowed] body{overflow:hidden!important;scrollbar-width:none!important}html[data-xvk-windowed]::-webkit-scrollbar,html[data-xvk-windowed] body::-webkit-scrollbar{display:none!important}';
     (document.head || document.documentElement).appendChild(st);
   };
+  // ---- top layer -----------------------------------------------------------
+  // A modal <dialog>, a site popover or anything else the page puts in the top layer paints
+  // above every z-index, however large. The top layer is the only place above it, so our box
+  // and button join it as manual popovers (no backdrop, no light dismiss), in that order.
+  const onTop = new Set();
+  const toTop = (el) => {
+    if (!el || onTop.has(el) || !el.isConnected) return;
+    try { el.setAttribute('popover', 'manual'); el.showPopover(); onTop.add(el); } catch (_) {}
+  };
+  const offTop = (el) => {
+    if (!el || !onTop.has(el)) return;
+    onTop.delete(el);
+    try { if (el.matches(':popover-open')) el.hidePopover(); } catch (_) {}
+  };
   const enterWindowed = (v) => {
     if (win || !v.parentNode || !document.body) return false;
     lockScroll();
     const box = document.createElement('div');
     box.id = BOX_ID;
-    box.style.cssText = 'position:fixed!important;inset:0!important;z-index:2147483647!important;background:#000!important;display:block!important;margin:0!important;padding:0!important;transform:none!important;';
+    box.style.cssText = 'position:fixed!important;inset:0!important;z-index:2147483647!important;background:#000!important;display:block!important;margin:0!important;padding:0!important;border:0!important;transform:none!important;' +
+      // popover UA styles would otherwise shrink it to its content
+      'width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;box-sizing:border-box!important;';
     const holder = document.createComment('xvk');
     v.parentNode.insertBefore(holder, v);
     win = { video: v, box, holder, style: v.getAttribute('style'), controls: v.controls, wasPlaying: !v.paused && !v.ended };
     extAt = performance.now();
     // On <html>, not <body>: a transform/filter/contain on body would make `fixed` relative to it.
-    document.documentElement.appendChild(box);
+    // A modal <dialog> makes everything outside it inert (no clicks, no keys), so a video that
+    // lives in one gets the box inside that dialog; anywhere else it goes on <html>.
+    let mount = document.documentElement;
+    for (let n = v; n; n = upOne(n)) { if (n.matches && n.matches('dialog:modal')) { mount = n; break; } }
+    mount.appendChild(box);
+    toTop(box);
     box.appendChild(v);
     v.controls = true;
     applyFit(v);
@@ -199,6 +220,7 @@
     if (v.parentNode === box && holder.parentNode) holder.parentNode.insertBefore(v, holder);
     holder.remove();
     box.remove();
+    offTop(btn);
     if (style === null) v.removeAttribute('style'); else v.setAttribute('style', style);
     v.controls = controls;
     document.documentElement.removeAttribute('data-xvk-windowed');
@@ -387,8 +409,9 @@
     const r = v && (isWindowed(v) ? { top: 0, right: innerWidth, left: 0, width: innerWidth, height: innerHeight } : boxOf(v));
     if (!v || r.width < 200 || r.height < 110 || r.bottom < 0 || r.top > innerHeight) return hideBtn();
     if (!btn) btn = makeBtn();
-    if (!btn.isConnected) document.documentElement.appendChild(btn);
-    else if (win && btn.previousSibling !== document.body && document.documentElement.lastChild !== btn) document.documentElement.appendChild(btn);
+    const home = (win && win.box.parentNode) || document.documentElement;
+    if (!btn.isConnected || (win && btn.parentNode !== home)) { offTop(btn); home.appendChild(btn); }
+    else if (win && home.lastChild !== btn) { offTop(btn); home.appendChild(btn); }
     btnVideo = v;
     btn._path.setAttribute('d', isWindowed(v) ? SHRINK : EXPAND);
     btn.setAttribute('aria-label', isWindowed(v) ? 'Leave windowed fullscreen' : 'Windowed fullscreen');
@@ -404,6 +427,8 @@
     btn.style.setProperty('top', at[0] + 'px', 'important');
     btn.style.setProperty('left', at[1] + 'px', 'important');
     btn.style.setProperty('display', 'flex', 'important');
+    // Above the windowed box (and above any top-layer UI the page opened) while windowed.
+    if (isWindowed(v)) toTop(btn); else offTop(btn);
   };
   const queueBtn = () => { if (!btnRaf) btnRaf = requestAnimationFrame(updateBtn); };
   ['mousemove', 'pointermove', 'mouseover', 'scroll', 'resize'].forEach((t) => addEventListener(t, queueBtn, { capture: true, passive: true }));
