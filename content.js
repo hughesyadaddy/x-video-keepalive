@@ -28,6 +28,31 @@
   };
   const tag = (el) => (el && el.tagName ? el.tagName + (el.title ? '[' + el.title + ']' : '') : String(el));
 
+  // ---- videos inside shadow DOM (Reddit's player, and others) -------------------------
+  // document.querySelectorAll cannot see into a shadow root, and `play` does not cross one.
+  // Every shadow root created from now on is recorded (this script runs at document_start in
+  // the page's own world), gets the play listener, and is searched with the page itself.
+  const roots = new Set();
+  const playHooks = [];
+  const nativeAttach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function () {
+    const r = nativeAttach.apply(this, arguments);
+    try { roots.add(r); playHooks.forEach((h) => r.addEventListener('play', h, true)); } catch (_) {}
+    return r;
+  };
+  const allVideos = () => {
+    const out = [...document.querySelectorAll('video')];
+    for (const r of roots) {
+      if (!r.host || !r.host.isConnected) { roots.delete(r); continue; }
+      out.push(...r.querySelectorAll('video'));
+    }
+    return out;
+  };
+  // the parent of a node, stepping out of a shadow root to its host
+  const upOne = (n) => n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+  // every shadow host a video sits under, innermost first
+  const hostsOf = (v) => { const out = []; for (let n = v.getRootNode(); n instanceof ShadowRoot; n = n.host.getRootNode()) out.push(n.host); return out; };
+
   // ---- input --------------------------------------------------------------
   let lastInputAt = 0;
   let lastInputTarget = null;
@@ -137,9 +162,7 @@
 
   // ---- which videos are yours ---------------------------------------------
   const ownedAt = new WeakMap(); // video -> time you started it
-  document.addEventListener(
-    'play',
-    (e) => {
+  const onPlay = (e) => {
       const v = e.target;
       if (!(v instanceof HTMLVideoElement)) return;
       const w = windowedVideo();
@@ -150,15 +173,15 @@
       // playing (X's media viewer keeps a side-panel video and the previous slide going).
       // The one exception: a video that started on its own (autoplay) never stops one you
       // started, or the windowed one.
-      document.querySelectorAll('video').forEach((o) => {
+      allVideos().forEach((o) => {
         if (o === v || o.paused || o.ended) return;
         if (!yours && (ownedAt.has(o) || isWindowed(o))) return;
         log('solo', { paused: tag(o), ct: +o.currentTime.toFixed(1), yours });
         nativePause.call(o);
       });
-    },
-    true
-  );
+  };
+  document.addEventListener('play', onPlay, true);
+  playHooks.push(onPlay);
 
   // How much of the video can actually be seen: clipped by the viewport and by every
   // ancestor that clips overflow. X's media viewer slides its videos sideways inside a
@@ -168,7 +191,7 @@
     const area = r.width * r.height;
     if (!area) return 0;
     let l = Math.max(r.left, 0), t = Math.max(r.top, 0), rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
-    for (let e = v.parentElement; e && e !== document.body; e = e.parentElement) {
+    for (let e = upOne(v); e && e !== document.body; e = upOne(e)) {
       const cs = getComputedStyle(e);
       if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
       const q = e.getBoundingClientRect();
@@ -191,12 +214,14 @@
   addEventListener('mousemove', (e) => { if (e.isTrusted) { mx = e.clientX; my = e.clientY; } }, { capture: true, passive: true });
   const playerOf = (v) => v.closest(PLAYER) || v;
   const boxOf = (v) => playerOf(v).getBoundingClientRect();
+  // is el (from a hit test or a click, so retargeted to the page) part of v's player?
+  const within = (v, el) => v === el || playerOf(v).contains(el) || hostsOf(v).includes(el);
   const videoUnderPointer = () => {
     if (mx < 0) return undefined;
-    const vs = [...document.querySelectorAll('video')];
+    const vs = allVideos();
     // Hit-test first, so a video in a layer on top (X's media viewer) beats one behind it.
     for (const el of document.elementsFromPoint(mx, my)) {
-      const v = vs.find((v) => v === el || playerOf(v).contains(el));
+      const v = vs.find((v) => within(v, el));
       if (v) return v;
     }
     return vs.find((v) => {
@@ -208,7 +233,7 @@
   // Which video a key press is about: the windowed one, else the one under the pointer,
   // else the one whose player has focus, else a playing one on screen.
   const targetVideo = () => {
-    const vs = [...document.querySelectorAll('video')];
+    const vs = allVideos();
     const a = document.activeElement;
     return (
       windowedVideo() ||
@@ -216,7 +241,7 @@
       vs.find((v) => a && (v.closest(PLAYER) || v).contains(a)) ||
       // Players that focus a wrapper around the <video> (xhamster's does): the
       // focused element is an ancestor of the video, not inside it.
-      vs.find((v) => a && a !== document.body && a !== document.documentElement && a.contains(v)) ||
+      vs.find((v) => a && a !== document.body && a !== document.documentElement && (a.contains(v) || hostsOf(v).includes(a))) ||
       vs.find((v) => !v.paused && visibleFraction(v) >= MIN_VISIBLE)
     );
   };
@@ -306,7 +331,7 @@
   addEventListener(
     'click',
     (e) => {
-      const v = e.target;
+      const v = e.composedPath ? e.composedPath()[0] : e.target; // through shadow roots
       if (!e.isTrusted || !(v instanceof HTMLVideoElement) || !v.controls) return;
       const r = v.getBoundingClientRect();
       if (e.clientY > r.bottom - 48) return; // native control bar
@@ -327,7 +352,7 @@
   const pauseOffscreen = () => {
     offscreenCheck = 0;
     if (document.visibilityState !== 'visible') return;
-    document.querySelectorAll('video').forEach((v) => {
+    allVideos().forEach((v) => {
       if (v.paused || v.ended || isWindowed(v)) return;
       const f = visibleFraction(v);
       if (f < KEEP_VISIBLE) {
@@ -349,8 +374,7 @@
     'pointerup',
     (e) => {
       if (!e.isTrusted) return;
-      const vs = [...document.querySelectorAll('video')];
-      const hit = vs.some((v) => v === e.target || playerOf(v).contains(e.target));
+      const hit = allVideos().some((v) => within(v, e.target));
       if (!hit) scheduleOffscreenCheck(700);
     },
     true
