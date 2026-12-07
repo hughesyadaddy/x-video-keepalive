@@ -219,7 +219,7 @@
   let my = -1;
   addEventListener('mousemove', (e) => { if (e.isTrusted) { mx = e.clientX; my = e.clientY; } }, { capture: true, passive: true });
   // Pointer left the page (or the window lost focus): it is over no video.
-  document.addEventListener('mouseleave', () => { mx = -1; my = -1; }, true);
+  document.documentElement.addEventListener('mouseleave', (e) => { if (e.target === document.documentElement) { mx = -1; my = -1; } });
   addEventListener('blur', () => { mx = -1; my = -1; });
   const playerOf = (v) => v.closest(PLAYER) || v;
   const boxOf = (v) => playerOf(v).getBoundingClientRect();
