@@ -4,6 +4,15 @@
 (() => {
   const DEFAULTS = { e: true, i: { p: 0, s: 32, h: 10, v: 10 } };
   let cfg = null;
+  let dead = false;
+  // After the extension is reloaded or updated, scripts already injected into open tabs are orphaned:
+  // every chrome.* call throws "Extension context invalidated". Detect that and go quiet.
+  const alive = () => {
+    if (dead) return false;
+    try { if (chrome.runtime && chrome.runtime.id) return true; } catch (e) {}
+    shutdown();
+    return false;
+  };
   const resolve = (data) => {
     const d = (data && data.defaultSettings) || DEFAULTS;
     const urls = (data && data.urlSettings) || [];
@@ -17,9 +26,25 @@
     };
   };
   const send = () => { if (cfg) document.dispatchEvent(new CustomEvent('xvk-config', { detail: JSON.stringify(cfg) })); };
-  const load = () => chrome.storage.sync.get(['defaultSettings', 'urlSettings'], (data) => { cfg = resolve(data); send(); });
+  const load = () => {
+    if (!alive()) return;
+    try {
+      chrome.storage.sync.get(['defaultSettings', 'urlSettings'], (data) => {
+        if (chrome.runtime.lastError || !alive()) return;
+        cfg = resolve(data); send();
+      });
+    } catch (e) { shutdown(); }
+  };
+  const onChanged = (_, area) => { if (area === 'sync') load(); };
+  function shutdown() {
+    if (dead) return;
+    dead = true;
+    try { document.removeEventListener('xvk-hello', send); } catch (e) {}
+    try { removeEventListener('popstate', load); } catch (e) {}
+    try { chrome.storage.onChanged.removeListener(onChanged); } catch (e) {}
+  }
   document.addEventListener('xvk-hello', send);
-  chrome.storage.onChanged.addListener((_, area) => { if (area === 'sync') load(); });
+  try { chrome.storage.onChanged.addListener(onChanged); } catch (e) { shutdown(); return; }
   addEventListener('popstate', load);
   load();
 })();
