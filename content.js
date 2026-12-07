@@ -218,8 +218,8 @@
   let mx = -1;
   let my = -1;
   addEventListener('mousemove', (e) => { if (e.isTrusted) { mx = e.clientX; my = e.clientY; } }, { capture: true, passive: true });
-  // Pointer left the page (or the window lost focus): it is over no video.
-  document.documentElement.addEventListener('mouseleave', (e) => { if (e.target === document.documentElement) { mx = -1; my = -1; } });
+  // Pointer left the page: it is over no video.
+  addEventListener('mouseout', (e) => { if (e.isTrusted && !e.relatedTarget) { mx = -1; my = -1; } }, { capture: true, passive: true });
   const playerOf = (v) => v.closest(PLAYER) || v;
   const boxOf = (v) => playerOf(v).getBoundingClientRect();
   // is el (from a hit test or a click, so retargeted to the page) part of v's player?
