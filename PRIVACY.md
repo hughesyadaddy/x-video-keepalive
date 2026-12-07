@@ -1,6 +1,6 @@
-# Lokey Play privacy policy
+# Brim privacy policy
 
-Lokey Play does not collect, store, transmit or share any data. It has no server, no
+Brim does not collect, store, transmit or share any data. It has no server, no
 analytics, no accounts and no network requests of its own. It requests no browser
 permissions. The only thing it does is run one script in the pages you visit, in your
 browser, to control the video elements already on the page. Nothing it sees leaves your

@@ -1,4 +1,4 @@
-// Lokey Play, by Lokey Labs
+// Brim, by Lokey Labs
 //
 // Keeps the video you started playing, adds YouTube-style keys and a built-in windowed
 // fullscreen (F) on every site.
