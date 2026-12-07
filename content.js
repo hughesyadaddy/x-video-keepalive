@@ -54,7 +54,7 @@
   const hostsOf = (v) => { const out = []; for (let n = v.getRootNode(); n instanceof ShadowRoot; n = n.host.getRootNode()) out.push(n.host); return out; };
 
   // ---- input --------------------------------------------------------------
-  let lastInputAt = 0;
+  let lastInputAt = -1e9; // never: a video that autoplays right after page load is not "yours"
   let lastInputTarget = null;
   let extAt = 0;
   let extLast = 0;
@@ -89,6 +89,44 @@
   const extActive = (now) =>
     extAt !== 0 && (now - extAt < EXT_WINDOW_MS || now - extLast < EXT_ROLLING_MS);
 
+  // ---- videos inside iframes (RedGifs and other embeds) --------------------------------
+  // This script runs in every frame. Windowed inside an iframe only fills the iframe, so the
+  // frame tells its parent, which stretches that iframe over its own viewport (and so on up to
+  // the top page). Leaving puts every iframe back exactly as it was.
+  const inFrame = window !== window.top;
+  const tellParent = (on) => { if (inFrame) try { parent.postMessage({ xvk: 'frame', on }, '*'); } catch (_) {} };
+  const grown = new Map(); // iframe element -> its original style attribute
+  const iframeOf = (w) => {
+    const hits = [...document.querySelectorAll('iframe')];
+    for (const r of roots) if (r.host && r.host.isConnected) hits.push(...r.querySelectorAll('iframe'));
+    return hits.find((f) => f.contentWindow === w);
+  };
+  const GROW = [['position', 'fixed'], ['inset', '0'], ['width', '100vw'], ['height', '100vh'], ['max-width', 'none'], ['max-height', 'none'], ['margin', '0'], ['border', '0'], ['z-index', '2147483647'], ['transform', 'none']];
+  const shrink = (f) => { if (!grown.has(f)) return; const st = grown.get(f); grown.delete(f); if (st === null) f.removeAttribute('style'); else f.setAttribute('style', st); };
+  addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.xvk === 'frame') {
+      const f = iframeOf(e.source);
+      if (!f) return;
+      if (d.on) {
+        if (!grown.has(f)) grown.set(f, f.getAttribute('style'));
+        for (const [k, val] of GROW) f.style.setProperty(k, val, 'important');
+        lockScroll();
+        document.documentElement.setAttribute('data-xvk-windowed', '');
+        tellParent(true);
+      } else {
+        shrink(f);
+        if (!grown.size) { if (!win) document.documentElement.removeAttribute('data-xvk-windowed'); tellParent(false); }
+      }
+    } else if (d.xvk === 'key' && e.source === window.parent && d.key === 'Escape') {
+      if (win) leaveWindowed(); else grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key: 'Escape' }, '*'); } catch (_) {} });
+    } else if (d.xvk === 'key' && e.source === window.parent && (d.key === 'f' || d.key === 'F')) {
+      const v = windowedVideo() || videoUnderPointer();
+      if (v) { if (isWindowed(v)) leaveWindowed(); else { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
+    }
+  });
+
   // ---- windowed fullscreen (built in) -------------------------------------
   // The <video> moves into a fixed, full-viewport black box on <body>; a comment node marks
   // its place so leaving puts it back exactly where it was. Moving a video pauses it, so a
@@ -107,8 +145,18 @@
     }
     unrotate(v);
   };
+  // While windowed the page behind must not scroll or show a scrollbar, or the box stops short
+  // of the right edge (the old Windowed Fullscreen extension did the same).
+  const lockScroll = () => {
+    if (document.getElementById('xvk-style')) return;
+    const st = document.createElement('style');
+    st.id = 'xvk-style';
+    st.textContent = 'html[data-xvk-windowed],html[data-xvk-windowed] body{overflow:hidden!important;scrollbar-width:none!important}html[data-xvk-windowed]::-webkit-scrollbar,html[data-xvk-windowed] body::-webkit-scrollbar{display:none!important}';
+    (document.head || document.documentElement).appendChild(st);
+  };
   const enterWindowed = (v) => {
     if (win || !v.parentNode || !document.body) return false;
+    lockScroll();
     const box = document.createElement('div');
     box.id = BOX_ID;
     box.style.cssText = 'position:fixed!important;inset:0!important;z-index:2147483647!important;background:#000!important;display:block!important;margin:0!important;padding:0!important;transform:none!important;';
@@ -116,7 +164,8 @@
     v.parentNode.insertBefore(holder, v);
     win = { video: v, box, holder, style: v.getAttribute('style'), controls: v.controls, wasPlaying: !v.paused && !v.ended };
     extAt = performance.now();
-    document.body.appendChild(box);
+    // On <html>, not <body>: a transform/filter/contain on body would make `fixed` relative to it.
+    document.documentElement.appendChild(box);
     box.appendChild(v);
     v.controls = true;
     applyFit(v);
@@ -125,6 +174,7 @@
     document.documentElement.setAttribute('data-xvk-windowed', '');
     if (win.wasPlaying) v.play().catch(() => {});
     log('enter', { src: [v.videoWidth, v.videoHeight] });
+    tellParent(true);
     return true;
   };
   const leaveWindowed = () => {
@@ -143,10 +193,11 @@
     document.documentElement.removeAttribute('data-xvk-windowed');
     if (wasPlaying && v.paused && v.isConnected) v.play().catch(() => {});
     log('leave', {});
+    tellParent(false);
     return true;
   };
   // The site pulled the video out of our box (a re-render): clean up instead of leaving a black box.
-  const boxWatch = new MutationObserver(() => { if (win && win.video.parentNode !== win.box) { const { box, holder } = win; win = null; styleWatch.disconnect(); boxWatch.disconnect(); holder.remove(); box.remove(); document.documentElement.removeAttribute('data-xvk-windowed'); } });
+  const boxWatch = new MutationObserver(() => { if (win && win.video.parentNode !== win.box) { const { box, holder } = win; win = null; styleWatch.disconnect(); boxWatch.disconnect(); holder.remove(); box.remove(); document.documentElement.removeAttribute('data-xvk-windowed'); tellParent(false); } });
   // X rotates some videos itself with an inline `transform: rotate(+-90deg) scale(1.005)` on
   // the <video> (live streams follow the camera orientation and can change mid-stream).
   // Windowed, that would turn the full-screen box into a cropped strip, so only the turn is
@@ -179,7 +230,7 @@
       // playing (X's media viewer keeps a side-panel video and the previous slide going).
       // The one exception: a video that started on its own (autoplay) never stops one you
       // started, or the windowed one.
-      allVideos().forEach((o) => {
+      if (onX) allVideos().forEach((o) => {
         if (o === v || o.paused || o.ended) return;
         if (!yours && (ownedAt.has(o) || isWindowed(o))) return;
         log('solo', { paused: tag(o), ct: +o.currentTime.toFixed(1), yours });
@@ -349,6 +400,15 @@
       // leave); every other key falls back to the focused or playing video.
       const v = key === 'f' || key === 'F' ? windowedVideo() || videoUnderPointer() : targetVideo();
       let handled = false;
+      if (key === 'Escape' && grown.size) {
+        // an iframe of ours is expanded and keyboard focus is out here: tell it to leave
+        grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} });
+      }
+      if (!v && (key === 'f' || key === 'F') && mx >= 0) {
+        // F with the pointer over an iframe that does not have keyboard focus: hand it to that frame
+        const top = document.elementsFromPoint(mx, my)[0];
+        if (top && top.tagName === 'IFRAME' && top.contentWindow) { try { top.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} }
+      }
       if (v) {
         const win = isWindowed(v);
         const seek = (d) => { v.currentTime = Math.min(v.duration || Infinity, Math.max(0, v.currentTime + d)); };
@@ -445,7 +505,7 @@
     offscreenCheck = 0;
     if (document.visibilityState !== 'visible') return;
     allVideos().forEach((v) => {
-      if (v.paused || v.ended || isWindowed(v)) return;
+      if (v.paused || v.ended || isWindowed(v) || !ownedAt.has(v)) return; // autoplayed videos are the site's business
       const f = visibleFraction(v);
       if (f < KEEP_VISIBLE) {
         log('offscreen', { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1) });

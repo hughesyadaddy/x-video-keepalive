@@ -1,0 +1,12 @@
+<!doctype html><title>feed</title>
+<style>body{margin:0}.s{height:700px}video{width:480px;height:270px;background:#000;display:block;margin:40px}</style>
+<div class="s"></div><video id="v1" src="clip.mp4" muted loop playsinline></video>
+<div class="s"></div><video id="v2" src="clip.mp4" muted loop playsinline></video>
+<div class="s"></div><video id="v3" src="clip.mp4" muted loop playsinline></video>
+<div class="s"></div>
+<script>
+// feed-style autoplay: play when >=50% visible, pause below
+new IntersectionObserver((es) => es.forEach((e) => { if (e.intersectionRatio >= .5) e.target.play().catch(()=>{}); else e.target.pause(); }), { threshold: [0, .5, 1] }).observe(v1);
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.intersectionRatio >= .5) e.target.play().catch(()=>{}); else e.target.pause(); }), { threshold: [0, .5, 1] });
+[v1, v2, v3].forEach((v) => io.observe(v));
+</script>
