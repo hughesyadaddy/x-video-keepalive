@@ -322,14 +322,18 @@
   // A small button in the top-right corner of the video under the pointer (and of the screen
   // while windowed). Click it to enter or leave windowed fullscreen, same as F.
   const NS = 'http://www.w3.org/2000/svg';
-  const BTN_SIZE = 36;
+  // Settings from bridge.js (same ones the old Windowed Fullscreen extension had): on/off per
+  // site, and the button's corner, size and margins.
+  const cfg = { e: true, p: 0, s: 32, h: 10, v: 10 };
+  document.addEventListener('xvk-config', (e) => { try { Object.assign(cfg, JSON.parse(e.detail)); } catch (_) {} });
+  document.dispatchEvent(new Event('xvk-hello'));
   let btn = null;
   const makeBtn = () => {
     const b = document.createElement('div');
     b.id = 'xvk-btn';
     b.setAttribute('role', 'button');
     b.setAttribute('tabindex', '-1');
-    b.style.cssText = 'position:fixed!important;z-index:2147483647!important;width:' + BTN_SIZE + 'px!important;height:' + BTN_SIZE + 'px!important;border-radius:8px!important;background:rgba(20,24,28,.78)!important;color:#fff!important;display:none!important;align-items:center!important;justify-content:center!important;cursor:pointer!important;box-shadow:0 1px 6px rgba(0,0,0,.5)!important;margin:0!important;padding:0!important;border:1px solid rgba(255,255,255,.25)!important;transition:background .12s;';
+    b.style.cssText = 'box-sizing:border-box!important;position:fixed!important;z-index:2147483647!important;width:' + cfg.s + 'px!important;height:' + cfg.s + 'px!important;border-radius:8px!important;background:rgba(20,24,28,.78)!important;color:#fff!important;display:none!important;align-items:center!important;justify-content:center!important;cursor:pointer!important;box-shadow:0 1px 6px rgba(0,0,0,.5)!important;margin:0!important;padding:0!important;border:1px solid rgba(255,255,255,.25)!important;transition:background .12s;';
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('width', '22');
@@ -367,7 +371,7 @@
   const hideBtn = () => { if (btn) btn.style.setProperty('display', 'none', 'important'); btnVideo = null; };
   const updateBtn = () => {
     btnRaf = 0;
-    if (!document.documentElement || document.fullscreenElement) return hideBtn();
+    if (!document.documentElement || document.fullscreenElement || !cfg.e) return hideBtn();
     const v = windowedVideo() || videoUnderPointer();
     const r = v && (isWindowed(v) ? { top: 0, right: innerWidth, left: 0, width: innerWidth, height: innerHeight } : boxOf(v));
     if (!v || r.width < 200 || r.height < 110 || r.bottom < 0 || r.top > innerHeight) return hideBtn();
@@ -378,10 +382,16 @@
     btn._path.setAttribute('d', isWindowed(v) ? SHRINK : EXPAND);
     btn.setAttribute('aria-label', isWindowed(v) ? 'Leave windowed fullscreen' : 'Windowed fullscreen');
     btn.title = isWindowed(v) ? 'Leave windowed fullscreen (F or Esc)' : 'Windowed fullscreen (F)';
-    const top = Math.max(r.top, 0) + 10;
-    const left = Math.min(r.right, innerWidth) - BTN_SIZE - 10;
-    btn.style.setProperty('top', top + 'px', 'important');
-    btn.style.setProperty('left', left + 'px', 'important');
+    // Corner, size and margins as in the old extension: 0 top right, 1 top left, 2 bottom right,
+    // 3 bottom left, 4 top center, 5 bottom center, 6 right middle, 7 left middle.
+    const z = cfg.s, H = cfg.h, V = cfg.v;
+    const L = Math.max(r.left, 0), R = Math.min(r.right, innerWidth), T = Math.max(r.top, 0), B = Math.min(r.bottom, innerHeight);
+    const cx = (L + R) / 2 - z / 2 + H, cy = (T + B) / 2 - z / 2 - V;
+    const at = [[T + V, R - H - z], [T + V, L + H], [B - V - z, R - H - z], [B - V - z, L + H], [T + V, cx], [B - V - z, cx], [cy, R - H - z], [cy, L + H]][cfg.p] || [T + V, R - H - z];
+    btn.style.setProperty('width', z + 'px', 'important');
+    btn.style.setProperty('height', z + 'px', 'important');
+    btn.style.setProperty('top', at[0] + 'px', 'important');
+    btn.style.setProperty('left', at[1] + 'px', 'important');
     btn.style.setProperty('display', 'flex', 'important');
   };
   const queueBtn = () => { if (!btnRaf) btnRaf = requestAnimationFrame(updateBtn); };
@@ -398,13 +408,13 @@
       const key = e.key;
       // F is about the video under the cursor and nothing else (or the windowed one, to
       // leave); every other key falls back to the focused or playing video.
-      const v = key === 'f' || key === 'F' ? windowedVideo() || videoUnderPointer() : targetVideo();
+      const v = key === 'f' || key === 'F' ? windowedVideo() || (cfg.e ? videoUnderPointer() : undefined) : targetVideo();
       let handled = false;
       if (key === 'Escape' && grown.size) {
         // an iframe of ours is expanded and keyboard focus is out here: tell it to leave
         grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} });
       }
-      if (!v && (key === 'f' || key === 'F') && mx >= 0) {
+      if (!v && cfg.e && (key === 'f' || key === 'F') && mx >= 0) {
         // F with the pointer over an iframe that does not have keyboard focus: hand it to that frame
         const top = document.elementsFromPoint(mx, my)[0];
         if (top && top.tagName === 'IFRAME' && top.contentWindow) { try { top.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} }

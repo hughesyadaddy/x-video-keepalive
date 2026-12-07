@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Lokeyframe: Windowed Fullscreen, Video Keys, Keep Playing",
   "short_name": "Lokeyframe",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Stops X from pausing your videos, adds YouTube-style keys and windowed fullscreen (F, or the expand button on the video) on every site, and tidies up when you scroll away.",
   "minimum_chrome_version": "111",
   "icons": {
@@ -13,11 +13,38 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://*/*", "http://*/*"],
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
       "all_frames": true,
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
+      "all_frames": true,
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
     }
-  ]
+  ],
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Lokeyframe"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
 }
