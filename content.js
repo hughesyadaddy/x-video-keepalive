@@ -58,8 +58,14 @@
   let lastInputTarget = null;
   let extAt = 0;
   let extLast = 0;
-  const isTextField = (t) =>
-    !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  const fieldLike = (t) =>
+    !!t && t.nodeType === 1 && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) ||
+      /^(textbox|searchbox|combobox)$/.test(t.getAttribute('role') || ''));
+  // Reddit and others put inputs inside shadow roots, where e.target is retargeted to the
+  // host. Look at the real target and the deepest focused element too.
+  const deepActive = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
+  const isTextField = (t, e) => fieldLike(t) || fieldLike(deepActive()) ||
+    !!(e && e.composedPath && e.composedPath().slice(0, 6).some(fieldLike));
   const onInput = (e) => {
     if (!e.isTrusted) return;
     if (e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey)) return;
@@ -212,6 +218,9 @@
   let mx = -1;
   let my = -1;
   addEventListener('mousemove', (e) => { if (e.isTrusted) { mx = e.clientX; my = e.clientY; } }, { capture: true, passive: true });
+  // Pointer left the page (or the window lost focus): it is over no video.
+  document.addEventListener('mouseleave', () => { mx = -1; my = -1; }, true);
+  addEventListener('blur', () => { mx = -1; my = -1; });
   const playerOf = (v) => v.closest(PLAYER) || v;
   const boxOf = (v) => playerOf(v).getBoundingClientRect();
   // is el (from a hit test or a click, so retargeted to the page) part of v's player?
@@ -224,6 +233,10 @@
       const v = vs.find((v) => within(v, el));
       if (v) return v;
     }
+    // A dialog or modal on top (login, menus) that does not hold the video: the pointer is on it, not the video.
+    const top = document.elementsFromPoint(mx, my)[0];
+    const modal = top && top.closest && top.closest('dialog, [role="dialog"], [aria-modal="true"]');
+    if (modal && !vs.some((v) => modal.contains(v) || within(v, modal))) return undefined;
     return vs.find((v) => {
       const r = boxOf(v);
       return r.width > 0 && mx >= r.left && mx <= r.right && my >= r.top && my <= r.bottom;
@@ -250,7 +263,7 @@
   addEventListener(
     'keydown',
     (e) => {
-      if (!e.isTrusted || e.metaKey || e.ctrlKey || e.altKey || isTextField(e.target)) return;
+      if (!e.isTrusted || e.metaKey || e.ctrlKey || e.altKey || isTextField(e.target, e)) return;
       if (document.fullscreenElement) return; // X's native fullscreen: leave the browser's keys alone
       const key = e.key;
       // F is about the video under the cursor and nothing else (or the windowed one, to
