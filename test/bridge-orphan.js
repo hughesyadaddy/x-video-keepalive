@@ -42,6 +42,9 @@ const src = fs.readFileSync(path.resolve(__dirname, '..', 'bridge.js'), 'utf8');
   // 4. A healthy context still delivers the settings.
   const d = await run(`window.chrome = { runtime: { id: 'x' }, storage: { sync: { get(k, cb) { cb({ defaultSettings: { e: true, i: { p: 2, s: 40, h: 12, v: 8 } } }); } }, onChanged: { addListener() {}, removeListener() {} } } };`);
   check('working context still delivers settings', d.cfg && d.cfg.e === true && d.cfg.p === 2 && d.cfg.s === 40 && d.cfg.h === 12 && d.cfg.v === 8, d.cfg);
+  // 5. The storage callback fires after the context died: lastError / runtime access throws inside the callback.
+  const e = await run(`let alive = true; window.chrome = { get runtime() { if (!alive) throw new Error('Extension context invalidated.'); return { id: 'x', get lastError() { if (!alive) throw new Error('Extension context invalidated.'); return undefined; } }; }, storage: { sync: { get(k, cb) { setTimeout(() => { alive = false; cb({}); }, 50); } }, onChanged: { addListener() {}, removeListener() {} } } };`);
+  check('callback after orphaning throws nothing uncaught', e.errs.length === 0, e.errs);
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
   await browser.close(); process.exit(fails ? 1 : 0);
 })();

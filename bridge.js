@@ -28,12 +28,15 @@
   const send = () => { if (cfg) document.dispatchEvent(new CustomEvent('xvk-config', { detail: JSON.stringify(cfg) })); };
   const load = () => {
     if (!alive()) return;
-    try {
-      chrome.storage.sync.get(['defaultSettings', 'urlSettings'], (data) => {
+    // The callback can fire after the extension was reloaded, so everything in it (including
+    // chrome.runtime.lastError) has to be guarded too, not just the call that started it.
+    const got = (data) => {
+      try {
         if (chrome.runtime.lastError || !alive()) return;
         cfg = resolve(data); send();
-      });
-    } catch (e) { shutdown(); }
+      } catch (e) { shutdown(); }
+    };
+    try { chrome.storage.sync.get(['defaultSettings', 'urlSettings'], got); } catch (e) { shutdown(); }
   };
   const onChanged = (_, area) => { if (area === 'sync') load(); };
   function shutdown() {
