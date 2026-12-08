@@ -1,0 +1,72 @@
+/* PlayFrame store art: shared tokens and primitives. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; }
+body {
+  background: #0B0D12;
+  color: #F7F8FB;
+  font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  overflow: hidden;
+}
+.canvas {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(900px 640px at 88% -12%, rgba(255, 101, 88, .20), transparent 62%),
+    radial-gradient(760px 560px at -6% 112%, rgba(255, 33, 107, .16), transparent 60%),
+    #0B0D12;
+}
+.grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, .028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, .028) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(130% 110% at 50% -8%, #000 26%, rgba(0, 0, 0, .35) 62%, transparent 86%);
+  mask-image: radial-gradient(130% 110% at 50% -8%, #000 26%, rgba(0, 0, 0, .35) 62%, transparent 86%);
+}
+.lock { display: flex; align-items: center; gap: 12px; }
+.lock img { display: block; }
+.wordmark { font-weight: 700; letter-spacing: -.022em; }
+.byline {
+  font-size: 11px; font-weight: 600; letter-spacing: .16em;
+  text-transform: uppercase; color: #99A2B4;
+}
+h1 { font-weight: 700; letter-spacing: -.032em; line-height: 1.03; }
+.sub { color: #9AA4B8; line-height: 1.45; font-weight: 450; }
+.flame {
+  background: linear-gradient(100deg, #FFB067, #FF6558 46%, #FF216B);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.chips { display: flex; gap: 9px; flex-wrap: wrap; }
+.chip {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 13px 7px 8px;
+  border: 1px solid #2A3140; border-radius: 99px;
+  background: rgba(255, 255, 255, .035);
+  font-size: 14px; font-weight: 550; color: #CFD6E4;
+}
+kbd {
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-size: 12px; font-weight: 700; color: #0B0D12;
+  background: #E9ECF3; border-radius: 6px; padding: 3px 7px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .35);
+}
+.win {
+  position: relative;
+  border-radius: 18px;
+  border: 1px solid #2C3242;
+  overflow: hidden;
+  background: #10141C;
+  box-shadow: 0 44px 100px rgba(0, 0, 0, .62), 0 0 0 1px rgba(255, 255, 255, .035) inset;
+}
+.win img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 14px; border-radius: 99px;
+  border: 1px solid #2A3140; background: rgba(255, 255, 255, .04);
+  font-size: 13px; font-weight: 550; color: #C7CFDE;
+}
+.dot { width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(140deg, #FFB067, #FF216B); }

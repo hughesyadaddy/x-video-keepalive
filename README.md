@@ -1,4 +1,4 @@
-# Lokeyframe, by Lokey Labs
+# PlayFrame, by Lokey Labs
 
 Video keys, keep playing, windowed fullscreen. One small Chrome extension, one settings page,
 no tracking.

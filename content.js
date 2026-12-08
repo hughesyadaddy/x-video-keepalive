@@ -919,8 +919,32 @@
   };
   var back10 = (v) => seek(v, -10);
   var fwd10 = (v) => seek(v, 10);
+  var stopHold = (v) => {
+    if (v.xvkHold) {
+      clearInterval(v.xvkHold);
+      v.xvkHold = null;
+    }
+  };
   var mute = (v) => {
-    v.muted = !v.muted;
+    stopHold(v);
+    const audible = !v.muted && v.volume > 0;
+    if (audible) {
+      v.dataset.xvkVol = String(v.volume);
+      v.muted = true;
+      return;
+    }
+    const want = Number(v.dataset.xvkVol) || 1;
+    v.muted = false;
+    if (!(v.volume > 0)) v.volume = want;
+    const until = Date.now() + 350;
+    v.xvkHold = setInterval(() => {
+      if (Date.now() > until) {
+        stopHold(v);
+        return;
+      }
+      if (v.muted) v.muted = false;
+      if (!(v.volume > 0)) v.volume = want;
+    }, 40);
   };
   var TABLE = {
     f: fullscreen,
