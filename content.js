@@ -292,14 +292,15 @@
     if (!h) return;
     clearInterval(h.timer);
     v.removeEventListener("volumechange", h.fix);
+    v.removeEventListener("pause", h.fix);
     v.xvkHold = null;
   };
   var setAudible = (v) => {
     if (!(v.volume > 0)) v.volume = volOf(v);
     v.muted = false;
   };
-  var holdAudible = (v, audible, ms, watchVol = false) => {
-    const want = { muted: !audible, vol: volOf(v), watchVol };
+  var holdAudible = (v, audible, ms, watchVol = false, play = false) => {
+    const want = { muted: !audible, vol: volOf(v), watchVol, play };
     const until = Date.now() + ms;
     if (v.xvkHold) {
       v.xvkHold.want = want;
@@ -315,9 +316,12 @@
       }
       if (v.muted !== h.want.muted) v.muted = h.want.muted;
       if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
+      if (h.want.play && v.paused && !v.ended) v.play().catch(() => {
+      });
     };
     h.timer = setInterval(h.fix, 40);
     v.addEventListener("volumechange", h.fix);
+    v.addEventListener("pause", h.fix);
   };
   var mute = (v) => {
     const audible = !v.muted && v.volume > 0;
@@ -334,31 +338,6 @@
   };
 
   // src/content/windowed.js
-  var ensure = null;
-  var stopEnsure = () => {
-    if (!ensure) return;
-    clearInterval(ensure.timer);
-    ensure.video.removeEventListener("pause", ensure.fix);
-    ensure = null;
-  };
-  var ensurePlaying = (v) => {
-    stopEnsure();
-    const fix = () => {
-      if (!v.isConnected || v.ended || S.win && S.win.video !== v) return stopEnsure();
-      if (v.paused) {
-        log("ensure", { ct: +v.currentTime.toFixed(1) });
-        v.play().catch(() => {
-        });
-      }
-    };
-    ensure = { video: v, fix };
-    v.addEventListener("pause", fix);
-    fix();
-    ensure.timer = setInterval(fix, 100);
-    setTimeout(() => {
-      if (ensure && ensure.video === v) stopEnsure();
-    }, EXPAND_HOLD_MS);
-  };
   var isWindowed = (v) => !!S.win && S.win.video === v;
   var windowedVideo = () => S.win && S.win.video.isConnected ? S.win.video : void 0;
   var FIT = [
@@ -394,7 +373,7 @@
     const scrolls = saveScroll(v);
     v.parentNode.insertBefore(holder, v);
     setAudible(v);
-    holdAudible(v, true, EXPAND_HOLD_MS, true);
+    holdAudible(v, true, EXPAND_HOLD_MS, true, true);
     S.win = { video: v, box, holder, scrolls, style: v.getAttribute("style"), controls: v.controls, wasPlaying: !v.paused && !v.ended };
     S.extAt = performance.now();
     S.settle = { video: v, until: performance.now() + SETTLE_MS };
@@ -413,7 +392,8 @@
     styleWatch.observe(v, { attributes: true, attributeFilter: ["style"] });
     boxWatch.observe(box, { childList: true });
     document.documentElement.setAttribute("data-xvk-windowed", "");
-    ensurePlaying(v);
+    if (S.win.wasPlaying) v.play().catch(() => {
+    });
     log("enter", { src: [v.videoWidth, v.videoHeight] });
     soloEverywhere(v);
     tellParent(true);
@@ -423,7 +403,6 @@
     if (!S.win) return false;
     const { video: v, box, holder, style, controls, wasPlaying, scrolls } = S.win;
     S.win = null;
-    stopEnsure();
     styleWatch.disconnect();
     boxWatch.disconnect();
     S.extAt = performance.now();
@@ -766,7 +745,7 @@
     if (v.paused) v.play().catch(() => {
     });
     else {
-      stopEnsure();
+      stopHold(v);
       nativePause.call(v);
     }
   };
@@ -1052,7 +1031,7 @@
     if (v.paused) v.play().catch(() => {
     });
     else {
-      stopEnsure();
+      stopHold(v);
       nativePause.call(v);
     }
   };

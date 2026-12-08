@@ -1,8 +1,8 @@
 // The keyboard shortcut table: one small function per key, run for the target video.
 import { nativePause } from './config.js';
-import { enterWindowed, leaveWindowed, stopEnsure } from './windowed.js';
+import { enterWindowed, leaveWindowed } from './windowed.js';
 import { closeMedia } from './media.js';
-import { mute, fade } from './audio.js';
+import { mute, fade, stopHold } from './audio.js';
 
 const seek = (v, d) => { v.currentTime = Math.min(v.duration || Infinity, Math.max(0, v.currentTime + d)); };
 const vol = (v, d) => fade(v, d);
@@ -20,7 +20,7 @@ const fullscreen = (v, key, ctx) => {
   return ctx.win ? leaveWindowed() : enterWindowed(v);
 };
 const escape = (v, key, ctx) => (ctx.win ? leaveWindowed() : closeMedia());
-const playPause = (v) => { if (v.paused) v.play().catch(() => {}); else { stopEnsure(); nativePause.call(v); } };
+const playPause = (v) => { if (v.paused) v.play().catch(() => {}); else { stopHold(v); nativePause.call(v); } };
 const back10 = (v) => seek(v, -10);
 const fwd10 = (v) => seek(v, 10);
 // M toggles what you hear; see audio.js for the hold that outlasts the site re-muting it.
