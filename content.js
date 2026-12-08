@@ -334,6 +334,31 @@
   };
 
   // src/content/windowed.js
+  var ensure = null;
+  var stopEnsure = () => {
+    if (!ensure) return;
+    clearInterval(ensure.timer);
+    ensure.video.removeEventListener("pause", ensure.fix);
+    ensure = null;
+  };
+  var ensurePlaying = (v) => {
+    stopEnsure();
+    const fix = () => {
+      if (!v.isConnected || v.ended || S.win && S.win.video !== v) return stopEnsure();
+      if (v.paused) {
+        log("ensure", { ct: +v.currentTime.toFixed(1) });
+        v.play().catch(() => {
+        });
+      }
+    };
+    ensure = { video: v, fix };
+    v.addEventListener("pause", fix);
+    fix();
+    ensure.timer = setInterval(fix, 100);
+    setTimeout(() => {
+      if (ensure && ensure.video === v) stopEnsure();
+    }, EXPAND_HOLD_MS);
+  };
   var isWindowed = (v) => !!S.win && S.win.video === v;
   var windowedVideo = () => S.win && S.win.video.isConnected ? S.win.video : void 0;
   var FIT = [
@@ -388,8 +413,7 @@
     styleWatch.observe(v, { attributes: true, attributeFilter: ["style"] });
     boxWatch.observe(box, { childList: true });
     document.documentElement.setAttribute("data-xvk-windowed", "");
-    if (S.win.wasPlaying) v.play().catch(() => {
-    });
+    ensurePlaying(v);
     log("enter", { src: [v.videoWidth, v.videoHeight] });
     soloEverywhere(v);
     tellParent(true);
@@ -399,6 +423,7 @@
     if (!S.win) return false;
     const { video: v, box, holder, style, controls, wasPlaying, scrolls } = S.win;
     S.win = null;
+    stopEnsure();
     styleWatch.disconnect();
     boxWatch.disconnect();
     S.extAt = performance.now();
@@ -740,7 +765,10 @@
   var playPause = (v) => {
     if (v.paused) v.play().catch(() => {
     });
-    else nativePause.call(v);
+    else {
+      stopEnsure();
+      nativePause.call(v);
+    }
   };
   var back10 = (v) => seek(v, -10);
   var fwd10 = (v) => seek(v, 10);
@@ -1023,7 +1051,10 @@
   var togglePlay = (v) => {
     if (v.paused) v.play().catch(() => {
     });
-    else nativePause.call(v);
+    else {
+      stopEnsure();
+      nativePause.call(v);
+    }
   };
   var installKeys = () => {
     addEventListener(

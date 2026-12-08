@@ -13,6 +13,28 @@ import { setAudible, holdAudible, EXPAND_HOLD_MS } from './audio.js';
 // The <video> moves into a fixed, full-viewport black box on <body>; a comment node marks
 // its place so leaving puts it back exactly where it was. Moving a video pauses it, so a
 // video that was playing is resumed. Native controls are switched on while windowed.
+// Expanding always ends with the video playing: Chrome pauses a muted autoplay video that becomes
+// audible without a gesture in its own frame, and some players (RedGifs) pause when their box
+// changes size. For a moment after the expand, a pause is undone; your own pause cancels that.
+let ensure = null;
+export const stopEnsure = () => {
+  if (!ensure) return;
+  clearInterval(ensure.timer);
+  ensure.video.removeEventListener('pause', ensure.fix);
+  ensure = null;
+};
+const ensurePlaying = (v) => {
+  stopEnsure();
+  const fix = () => {
+    if (!v.isConnected || v.ended || (S.win && S.win.video !== v)) return stopEnsure();
+    if (v.paused) { log('ensure', { ct: +v.currentTime.toFixed(1) }); v.play().catch(() => {}); }
+  };
+  ensure = { video: v, fix };
+  v.addEventListener('pause', fix);
+  fix();
+  ensure.timer = setInterval(fix, 100);
+  setTimeout(() => { if (ensure && ensure.video === v) stopEnsure(); }, EXPAND_HOLD_MS);
+};
 // S.win: { video, box, holder, style, controls, wasPlaying }
 export const isWindowed = (v) => !!S.win && S.win.video === v;
 export const windowedVideo = () => (S.win && S.win.video.isConnected ? S.win.video : undefined);
@@ -59,7 +81,7 @@ export const enterWindowed = (v) => {
   styleWatch.observe(v, { attributes: true, attributeFilter: ['style'] });
   boxWatch.observe(box, { childList: true });
   document.documentElement.setAttribute('data-xvk-windowed', '');
-  if (S.win.wasPlaying) v.play().catch(() => {});
+  ensurePlaying(v);
   log('enter', { src: [v.videoWidth, v.videoHeight] });
   // The expanded video is the only one playing, whatever UI sits around it (a carousel, a sidebar
   // player, an embed in another frame).
@@ -71,6 +93,7 @@ export const leaveWindowed = () => {
   if (!S.win) return false;
   const { video: v, box, holder, style, controls, wasPlaying, scrolls } = S.win;
   S.win = null;
+  stopEnsure();
   styleWatch.disconnect();
   boxWatch.disconnect();
   S.extAt = performance.now();
