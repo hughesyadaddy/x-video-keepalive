@@ -51,3 +51,6 @@ Add PlayFrame to Chrome and take control of your next video.
 Compatibility: Designed for supported HTML5 web players. Site-specific restrictions and player changes can affect functionality. Keep-alive protection targets unwanted pause requests on X; it does not prevent buffering, network interruptions or every possible playback failure.
 
 Made by Lokey Labs. Independent software; not affiliated with or endorsed by X or YouTube.
+
+
+Screenshot footage: Big Buck Bunny, Blender Foundation, CC BY 3.0.
