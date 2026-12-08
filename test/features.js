@@ -33,6 +33,18 @@ const playing = (page) => page.evaluate(() => [...document.querySelectorAll('vid
   check('no hover button on a normal picture', !hoverBtn, { hoverBtn });
   await page.keyboard.press('f');
   await sleep(800);
+  const shrinkBtn = await page.evaluate(() => {
+    const b = document.getElementById('xvk-btn');
+    const box = document.getElementById('xvk-windowed');
+    if (!b || !box) return null;
+    const r = b.getBoundingClientRect();
+    return { shown: getComputedStyle(b).display !== 'none', inBox: box.contains(b), top: Math.round(r.top), right: Math.round(innerWidth - r.right), label: b.getAttribute('aria-label'), onTop: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b };
+  });
+  check('expanded picture shows the shrink icon, on top, top right', !!shrinkBtn && shrinkBtn.shown && shrinkBtn.inBox && shrinkBtn.onTop && shrinkBtn.top < 40 && shrinkBtn.right < 40, shrinkBtn);
+  const bc = await page.evaluate(() => { const r = document.getElementById('xvk-btn').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await page.mouse.click(bc.x, bc.y);
+  await sleep(400);
+  const gone = await page.evaluate(() => ({ box: !!document.getElementById('xvk-windowed') }));
   check('clicking the shrink icon leaves the expanded picture', !gone.box, gone);
   await page.mouse.move(5, 880);
   await sleep(300);
