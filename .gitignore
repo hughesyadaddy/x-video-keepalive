@@ -17,3 +17,5 @@ test/.json
 .DS_Store
 dist/
 logo/
+scratch/
+test/.build/

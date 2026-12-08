@@ -33,6 +33,10 @@ origin through request interception so the hostname rule is exercised, not stubb
 | Windowed control bar | Chrome's own native controls (the "tried and dropped" custom bar stays dropped) | `standalone.js` |
 | Debug trail in `window.__xvkLog` | same | — |
 
+| Windowed fullscreen for a video inside an embed is above the page's own top-layer UI (a Reddit sidebar, recent-posts card or toast) | the stretched iframe joins the top layer with our box | `features.js` 4 |
+| An expanded image or GIF has the same shrink icon a windowed video has | same button, inside the overlay | `features.js` 1 |
+| Expanding a video pauses every other video, carousel or not, across frames | `solo.js`, sent up and down the frame tree | `features.js` 2 |
+
 ## Windowed Fullscreen for Videos (2.0.0)
 
 | Old behaviour | Now | Covered by |

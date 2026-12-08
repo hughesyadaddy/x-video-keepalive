@@ -1,0 +1,14 @@
+<!doctype html><title>xvk features test</title>
+<style>body{margin:0;font:14px sans-serif}.row{display:flex;gap:20px;padding:20px}video{width:360px;height:200px;background:#000}img{display:block}
+iframe{width:480px;height:270px;border:0}</style>
+<div class="row">
+  <video id="a" src="clip.mp4" muted loop controls></video>
+  <video id="b" src="clip.mp4" muted loop controls></video>
+  <video id="c" src="clip.mp4" muted loop controls></video>
+</div>
+<div class="row">
+  <img id="pic" src="pic.png" alt="pic">
+  <div style="position:relative;width:480px;height:270px"><iframe id="emb" src="frame.html"></iframe><a href="#p" id="cover" style="position:absolute;inset:0;display:block"></a></div>
+</div>
+<div id="pop" popover="manual" style="position:fixed;top:0;left:0;right:0;height:60px;background:#c00;color:#fff;margin:0;inset:0 0 auto 0;width:auto">site header</div>
+<div style="height:1200px"></div>

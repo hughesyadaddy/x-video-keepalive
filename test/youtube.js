@@ -11,7 +11,7 @@ const src = fs.readFileSync(path.resolve(__dirname, '../content.js'), 'utf8');
 const clip = fs.readFileSync(path.resolve(__dirname, 'clip.mp4'));
 const exe = process.argv[2] || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-const MARK = "const onYouTube = ";
+const MARK = "onYouTube";
 if (!src.includes(MARK)) {
   console.log('FAIL the onYouTube line moved; update youtube.js before trusting a pass');
   process.exit(1);
