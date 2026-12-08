@@ -3,20 +3,32 @@
 <link rel="stylesheet" href="brand.css">
 <style>
   body { width: 440px; height: 280px; }
-  .canvas { width: 440px; height: 280px; }
+  .canvas {
+    width: 440px; height: 280px;
+    background:
+      radial-gradient(300px 240px at 92% 108%, rgba(255, 33, 107, .30), transparent 70%),
+      radial-gradient(260px 200px at 6% -20%, rgba(255, 176, 103, .16), transparent 70%),
+      linear-gradient(160deg, #14171F 0%, #0B0D12 62%);
+  }
   .wrap { position: absolute; inset: 0; padding: 24px 26px 22px; display: flex; flex-direction: column; }
-  .brandmark { width: 34px; height: 34px; }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .brandmark { width: 38px; height: 38px; }
   .wordmark { font-size: 20px; }
-  h1 { font-size: 37px; margin-top: 24px; }
+  .byline { font-size: 9px; letter-spacing: .18em; }
+  h1 { font-size: 37px; margin-top: 22px; }
   .foot { margin-top: auto; }
   .pill { font-size: 12px; padding: 7px 12px; }
+  .hair { position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 101, 88, .55), transparent); }
 </style></head>
 <body><div class="canvas">
-  <div class="grid"></div>
+  <div class="hair"></div>
   <div class="wrap">
-    <div class="lock">
-      <img class="brandmark" src="logo-small.svg" alt="">
-      <span class="wordmark">PlayFrame</span>
+    <div class="top">
+      <div class="lock">
+        <img class="brandmark" src="logo-small.svg" alt="">
+        <span class="wordmark">PlayFrame</span>
+      </div>
+      <span class="byline">Lokey Labs</span>
     </div>
     <h1>Press play.<br><span class="flame">Stay playing.</span></h1>
     <div class="foot"><span class="pill"><span class="dot"></span>Windowed fullscreen + X keep alive</span></div>
