@@ -60,6 +60,11 @@ const OUT = path.resolve(__dirname, '../store');
   await opt.goto(url + encodeURIComponent('../options.html'));
   await sleep(900);
   await shot(opt, 'shot-3-settings.png');
+  // A plain feed with the extension running: one clip plays, the others stay quiet.
+  const feed = await browser.newPage();
+  await feed.goto(url + 'demo.html');
+  await sleep(1600);
+  await shot(feed, 'shot-4-feed.png');
   await browser.close();
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
