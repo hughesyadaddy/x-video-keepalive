@@ -115,9 +115,9 @@ const shots = [
   };
   await icon(16, 16, 'logo-small.svg', 'icon-16.png');
   await icon(32, 32, 'logo-small.svg', 'icon-32.png');
-  await icon(48, 48, 'logo-a.svg', 'icon-48.png');
-  await icon(128, 128, 'logo-a.svg', 'icon-128.png');
-  await icon(128, 96, 'logo-a.svg', 'store-icon-128.png');
+  await icon(48, 48, 'logo.svg', 'icon-48.png');
+  await icon(128, 128, 'logo.svg', 'icon-128.png');
+  await icon(128, 96, 'logo.svg', 'store-icon-128.png');
 
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });

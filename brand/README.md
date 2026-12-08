@@ -19,11 +19,11 @@ at `-0.032em` tracking, body weight 450.
 
 ## Marks
 
-- `logo-a.svg` — primary: graphite rounded tile, white frame corners, flame ring with arrowhead,
+- `logo.svg` (same as `logo-c.svg`) — primary: graphite rounded tile, white frame corners, flame ring with arrowhead,
   white play. Use from 48 px up.
 - `logo-small.svg` — optical simplification: no frame corners, thicker ring, larger play. Use at
   16 and 32 px, and for the toolbar.
-- `logo-b.svg`, `logo-c.svg` — alternates kept for reference (flame tile; ring without arrowhead).
+- `logo-a.svg` (ring with arrowhead) and `logo-b.svg` (flame tile) — alternates kept for reference.
 
 ## Files
 
