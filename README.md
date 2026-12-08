@@ -1,7 +1,7 @@
 # Lokeyframe, by Lokey Labs
 
-Video keys, keep playing, windowed fullscreen. One small Chrome extension, no settings, no
-tracking, no permissions.
+Video keys, keep playing, windowed fullscreen. One small Chrome extension, one settings page,
+no tracking.
 
 - **Keep playing on X.** A video you started can be paused only by you, or by X scrolling it
   away. X's own player stops calling `pause()` on it behind your back.
