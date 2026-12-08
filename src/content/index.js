@@ -11,6 +11,7 @@ import { installButton } from './button.js';
 import { installKeys } from './keys.js';
 import { installOffscreen } from './offscreen.js';
 import { installGuard } from './guard.js';
+import { installTrace } from './trace.js';
 
 if (!window.__xVideoKeepalive) {
   window.__xVideoKeepalive = true;
@@ -27,4 +28,5 @@ if (!window.__xVideoKeepalive) {
   installKeys();
   installOffscreen();
   installGuard();
+  installTrace();
 }

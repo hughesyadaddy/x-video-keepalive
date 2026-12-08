@@ -4,6 +4,7 @@ export const S = {
   // input
   lastInputAt: -1e9, // never: a video that autoplays right after page load is not "yours"
   lastInputTarget: null,
+  lastInputKey: '',
   extAt: 0,
   extLast: 0,
   mx: -1, // pointer position, -1 when it is over no page

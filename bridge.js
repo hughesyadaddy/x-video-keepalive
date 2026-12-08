@@ -46,6 +46,33 @@
     try { removeEventListener('popstate', load); } catch (e) {}
     try { chrome.storage.onChanged.removeListener(onChanged); } catch (e) {}
   }
+  // Pause trace: the page script posts each pause/play event; keep the last 400 across all frames in
+  // chrome.storage.local (key xvkTrace) so a pause can be read back after the fact.
+  let buf = [];
+  let flushTimer = 0;
+  const flush = () => {
+    flushTimer = 0;
+    if (!alive() || !buf.length) return;
+    const add = buf; buf = [];
+    try {
+      chrome.storage.local.get('xvkTrace', (d) => {
+        try {
+          if (chrome.runtime.lastError) return;
+          const all = ((d && d.xvkTrace) || []).concat(add).slice(-400);
+          chrome.storage.local.set({ xvkTrace: all });
+        } catch (e) {}
+      });
+    } catch (e) {}
+  };
+  document.addEventListener('xvk-trace', (ev) => {
+    try {
+      const e = JSON.parse(ev.detail);
+      e.f = (window === window.top ? 'top ' : 'frame ') + location.host + location.pathname.slice(0, 40);
+      e.at = new Date().toISOString().slice(11, 23);
+      buf.push(e);
+      if (!flushTimer) flushTimer = setTimeout(flush, 400);
+    } catch (e) {}
+  });
   document.addEventListener('xvk-hello', send);
   try { chrome.storage.onChanged.addListener(onChanged); } catch (e) { shutdown(); return; }
   addEventListener('popstate', load);

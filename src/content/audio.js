@@ -4,7 +4,10 @@
 // user made last is held for a moment: the next press replaces the target and the window keeps
 // running, so M pressed just after F is still enforced through X's remount.
 const HOLD_MS = 350; // after M: beats the re-mute that follows the key press
-export const EXPAND_HOLD_MS = 1200; // after F: X remounts the player and mutes the new one
+export const EXPAND_HOLD_MS = Infinity; // after F: for as long as it is expanded (X remounts and mutes it, the card re-renders and pauses it); leaving or your own pause ends it
+import { S } from './state.js';
+import { inputWasOnPlayer } from './geometry.js';
+import { USER_PAUSE_MS } from './config.js';
 const volOf = (v) => Number(v.dataset.xvkVol) || (v.volume > 0 ? v.volume : 1);
 export const stopHold = (v) => {
   const h = v.xvkHold;
@@ -29,7 +32,9 @@ export const holdAudible = (v, audible, ms, watchVol = false, play = false) => {
   }
   const h = (v.xvkHold = { want, until });
   // Re-apply the moment the site flips it (volumechange), with a timer as the backstop.
-  h.fix = () => {
+  h.fix = (e) => {
+    // A pause you asked for (space, K, a click on the picture or its control bar) ends the hold; any other pause is the site's.
+    if (e && e.type === 'pause' && h.want.play && performance.now() - S.lastInputAt < USER_PAUSE_MS && !/^[fFmM]$|^Escape$/.test(S.lastInputKey || '') && inputWasOnPlayer(v)) { stopHold(v); return; }
     if (Date.now() > h.until || !v.isConnected) { stopHold(v); return; }
     if (v.muted !== h.want.muted) v.muted = h.want.muted;
     // Volume is only re-asserted where it is ours to assert (the expand, where we restored it):
@@ -39,7 +44,7 @@ export const holdAudible = (v, audible, ms, watchVol = false, play = false) => {
     // gesture in its own frame (RedGifs), and players pause when their box resizes.
     if (h.want.play && v.paused && !v.ended) v.play().catch(() => {});
   };
-  h.timer = setInterval(h.fix, 40);
+  h.timer = setInterval(() => h.fix(), 40);
   v.addEventListener('volumechange', h.fix);
   v.addEventListener('pause', h.fix);
 };

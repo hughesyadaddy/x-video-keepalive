@@ -7,7 +7,7 @@ import { upOne } from './shadow.js';
 import { toTop, offTop } from './toplayer.js';
 import { lockScroll, saveScroll, restoreScroll } from './scroll.js';
 import { tellParent } from './frames.js';
-import { setAudible, holdAudible, EXPAND_HOLD_MS } from './audio.js';
+import { setAudible, holdAudible, stopHold, EXPAND_HOLD_MS } from './audio.js';
 
 // ---- windowed fullscreen (built in) -------------------------------------
 // The <video> moves into a fixed, full-viewport black box on <body>; a comment node marks
@@ -72,6 +72,7 @@ export const leaveWindowed = () => {
   if (!S.win) return false;
   const { video: v, box, holder, style, controls, wasPlaying, scrolls } = S.win;
   S.win = null;
+  stopHold(v);
   styleWatch.disconnect();
   boxWatch.disconnect();
   S.extAt = performance.now();

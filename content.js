@@ -72,6 +72,7 @@
     lastInputAt: -1e9,
     // never: a video that autoplays right after page load is not "yours"
     lastInputTarget: null,
+    lastInputKey: "",
     extAt: 0,
     extLast: 0,
     mx: -1,
@@ -99,6 +100,10 @@
   var log = (e, o) => {
     LOG.push(Object.assign({ t: +(performance.now() / 1e3).toFixed(2), e }, o));
     if (LOG.length > 300) LOG.shift();
+    try {
+      document.dispatchEvent(new CustomEvent("xvk-trace", { detail: JSON.stringify(LOG[LOG.length - 1]) }));
+    } catch (_) {
+    }
   };
   var tag = (el) => el && el.tagName ? el.tagName + (el.title ? "[" + el.title + "]" : "") : String(el);
 
@@ -115,6 +120,7 @@
     if (e.type === "keydown" && (e.metaKey || e.ctrlKey || e.altKey)) return;
     S.lastInputAt = performance.now();
     S.lastInputTarget = e.target;
+    S.lastInputKey = e.type === "keydown" ? e.key : "";
     S.extAt = 0;
   };
   var extActive = (now) => S.extAt !== 0 && (now - S.extAt < EXT_WINDOW_MS || now - S.extLast < EXT_ROLLING_MS);
@@ -286,9 +292,34 @@
     return false;
   };
 
+  // src/content/geometry.js
+  var visibleFraction = (v) => {
+    const r = v.getBoundingClientRect();
+    const area = r.width * r.height;
+    if (!area) return 0;
+    let l = Math.max(r.left, 0), t = Math.max(r.top, 0), rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
+    for (let e = upOne(v); e && e !== document.body; e = upOne(e)) {
+      const cs = getComputedStyle(e);
+      if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+      const q = e.getBoundingClientRect();
+      l = Math.max(l, q.left);
+      t = Math.max(t, q.top);
+      rt = Math.min(rt, q.right);
+      b = Math.min(b, q.bottom);
+    }
+    return Math.max(0, rt - l) * Math.max(0, b - t) / area;
+  };
+  var inputWasOnPlayer = (v) => {
+    const player = v.closest(PLAYER);
+    return !player || S.lastInputTarget && player.contains(S.lastInputTarget);
+  };
+  var playerOf = (v) => v.closest(PLAYER) || v;
+  var boxOf = (v) => playerOf(v).getBoundingClientRect();
+  var within = (v, el) => v === el || playerOf(v).contains(el) || hostsOf(v).includes(el);
+
   // src/content/audio.js
   var HOLD_MS = 350;
-  var EXPAND_HOLD_MS = 1200;
+  var EXPAND_HOLD_MS = Infinity;
   var volOf = (v) => Number(v.dataset.xvkVol) || (v.volume > 0 ? v.volume : 1);
   var stopHold = (v) => {
     const h = v.xvkHold;
@@ -312,7 +343,11 @@
       return;
     }
     const h = v.xvkHold = { want, until };
-    h.fix = () => {
+    h.fix = (e) => {
+      if (e && e.type === "pause" && h.want.play && performance.now() - S.lastInputAt < USER_PAUSE_MS && !/^[fFmM]$|^Escape$/.test(S.lastInputKey || "") && inputWasOnPlayer(v)) {
+        stopHold(v);
+        return;
+      }
       if (Date.now() > h.until || !v.isConnected) {
         stopHold(v);
         return;
@@ -322,7 +357,7 @@
       if (h.want.play && v.paused && !v.ended) v.play().catch(() => {
       });
     };
-    h.timer = setInterval(h.fix, 40);
+    h.timer = setInterval(() => h.fix(), 40);
     v.addEventListener("volumechange", h.fix);
     v.addEventListener("pause", h.fix);
   };
@@ -406,6 +441,7 @@
     if (!S.win) return false;
     const { video: v, box, holder, style, controls, wasPlaying, scrolls } = S.win;
     S.win = null;
+    stopHold(v);
     styleWatch.disconnect();
     boxWatch.disconnect();
     S.extAt = performance.now();
@@ -454,31 +490,6 @@
   });
   var installWindowed = () => {
   };
-
-  // src/content/geometry.js
-  var visibleFraction = (v) => {
-    const r = v.getBoundingClientRect();
-    const area = r.width * r.height;
-    if (!area) return 0;
-    let l = Math.max(r.left, 0), t = Math.max(r.top, 0), rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
-    for (let e = upOne(v); e && e !== document.body; e = upOne(e)) {
-      const cs = getComputedStyle(e);
-      if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
-      const q = e.getBoundingClientRect();
-      l = Math.max(l, q.left);
-      t = Math.max(t, q.top);
-      rt = Math.min(rt, q.right);
-      b = Math.min(b, q.bottom);
-    }
-    return Math.max(0, rt - l) * Math.max(0, b - t) / area;
-  };
-  var inputWasOnPlayer = (v) => {
-    const player = v.closest(PLAYER);
-    return !player || S.lastInputTarget && player.contains(S.lastInputTarget);
-  };
-  var playerOf = (v) => v.closest(PLAYER) || v;
-  var boxOf = (v) => playerOf(v).getBoundingClientRect();
-  var within = (v, el) => v === el || playerOf(v).contains(el) || hostsOf(v).includes(el);
 
   // src/content/targeting.js
   var videoUnderPointer = () => {
@@ -665,13 +676,13 @@
   };
   var mediaUnderPointer = () => {
     if (S.mx < 0) return void 0;
-    const stack = document.elementsFromPoint(S.mx, S.my);
-    for (const el of stack) {
+    const stack2 = document.elementsFromPoint(S.mx, S.my);
+    for (const el of stack2) {
       if (el.tagName === "VIDEO") return void 0;
       const m = el.closest ? el.closest("img,picture,canvas") : null;
       if (m && expandable(m)) return m;
     }
-    const top = stack[0];
+    const top = stack2[0];
     if (top && top.closest && top.closest('dialog,[role="dialog"],[aria-modal="true"],[role="menu"],nav,header')) return void 0;
     let best, area = 0;
     const hosts = [document, ...[...roots].filter((r) => r.host && r.host.isConnected)];
@@ -830,8 +841,8 @@
   var frameUnderPointer = () => {
     if (S.ptrFrame && S.ptrFrame.isConnected) return S.ptrFrame;
     if (S.mx < 0) return void 0;
-    const stack = document.elementsFromPoint(S.mx, S.my);
-    for (const el of stack) if (el.tagName === "IFRAME") return el;
+    const stack2 = document.elementsFromPoint(S.mx, S.my);
+    for (const el of stack2) if (el.tagName === "IFRAME") return el;
     const frames2 = [document, ...[...roots].filter((r) => r.host && r.host.isConnected)];
     let best, area = 0;
     for (const root of frames2) {
@@ -1199,6 +1210,53 @@
     };
   };
 
+  // src/content/trace.js
+  var seen = /* @__PURE__ */ new WeakSet();
+  var lastCall = /* @__PURE__ */ new WeakMap();
+  var stack = () => (new Error().stack || "").split("\n").slice(3, 9).map((s) => s.trim().replace(/^at /, "").replace(/chrome-extension:\/\/[a-z]+\//, "ext/")).join(" < ");
+  var state = (v) => ({
+    v: tag(v),
+    ct: +v.currentTime.toFixed(1),
+    muted: v.muted,
+    rs: v.readyState,
+    ended: v.ended,
+    win: isWindowed(v),
+    hold: !!v.xvkHold,
+    vis: v.isConnected,
+    w: Math.round(v.clientWidth),
+    h: Math.round(v.clientHeight)
+  });
+  var onEvent = (e) => {
+    const v = e.target;
+    if (!(v instanceof HTMLMediaElement) || e.__xvkSeen) return;
+    e.__xvkSeen = true;
+    const t = performance.now();
+    const call = lastCall.get(v);
+    const how = call && t - call.t < 50 ? call.fn : "none";
+    log("ev:" + e.type, Object.assign(state(v), { by: e.type === "pause" ? how : void 0, ms: call ? Math.round(t - call.t) : void 0, trusted: e.isTrusted }));
+  };
+  var watchEl = (v) => {
+    if (seen.has(v)) return;
+    seen.add(v);
+    ["pause", "play", "emptied", "ended", "abort"].forEach((t) => v.addEventListener(t, onEvent, true));
+  };
+  var installTrace = () => {
+    ["pause", "play"].forEach((fn) => {
+      const orig = HTMLMediaElement.prototype[fn];
+      HTMLMediaElement.prototype[fn] = function() {
+        try {
+          watchEl(this);
+          lastCall.set(this, { fn, t: performance.now() });
+          if (fn === "pause" && !this.paused) log("call:pause", Object.assign(state(this), { stack: stack(), lastInputMs: Math.round(performance.now() - S.lastInputAt) }));
+          if (fn === "play" && this.paused) log("call:play", Object.assign(state(this), { stack: stack() }));
+        } catch (_) {
+        }
+        return orig.apply(this, arguments);
+      };
+    });
+    ["pause", "play", "emptied", "ended", "abort"].forEach((t) => addEventListener(t, onEvent, true));
+  };
+
   // src/content/index.js
   if (!window.__xVideoKeepalive) {
     window.__xVideoKeepalive = true;
@@ -1215,5 +1273,6 @@
     installKeys();
     installOffscreen();
     installGuard();
+    installTrace();
   }
 })();

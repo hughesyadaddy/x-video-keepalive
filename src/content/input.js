@@ -16,6 +16,7 @@ const onInput = (e) => {
   if (e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey)) return;
   S.lastInputAt = performance.now();
   S.lastInputTarget = e.target;
+  S.lastInputKey = e.type === 'keydown' ? e.key : '';
   S.extAt = 0;
 };
 export const extActive = (now) =>
