@@ -1,0 +1,65 @@
+// Captures 1280x800 store screenshots from the built extension. Usage: node shots.js [chrome path]
+const puppeteer = require('puppeteer-core');
+const path = require('path');
+const h = require('./harness');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const OUT = path.resolve(__dirname, '../store');
+(async () => {
+  const exe = process.argv[2] || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  const { url } = await h.serve();
+  const browser = await puppeteer.launch({
+    executablePath: exe, headless: true, pipe: true, enableExtensions: true,
+    args: ['--no-sandbox', '--disable-gpu', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+    defaultViewport: { width: 1280, height: 800 },
+  });
+  const id = await browser.installExtension(path.resolve(__dirname, '..'));
+  console.log('extension', id);
+  const shot = async (page, name) => { await page.screenshot({ path: path.join(OUT, name), clip: { x: 0, y: 0, width: 1280, height: 800 } }); console.log('wrote', name); };
+
+  const page = await browser.newPage();
+  await page.goto(url + 'demo.html');
+  await sleep(1200);
+  // One video playing (the extension pauses the others), then expand it with F.
+  const box = await page.$eval('#a', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await page.mouse.move(box.x, box.y);
+  await page.mouse.click(box.x, box.y);
+  await sleep(1500);
+  await page.keyboard.press('f');
+  await sleep(1500);
+  const st1 = await page.evaluate(() => {
+    const box = document.getElementById('xvk-windowed'); const b = document.getElementById('xvk-btn');
+    const v = document.getElementById('a'); const r = v.getBoundingClientRect();
+    return { box: !!box, boxH: box ? box.getBoundingClientRect().height : 0, winH: innerHeight, btn: !!b && getComputedStyle(b).display !== 'none', playing: !v.paused, vw: Math.round(r.width), vh: Math.round(r.height) };
+  });
+  console.log('state1', JSON.stringify(st1));
+  await shot(page, 'shot-1-windowed-fullscreen.png');
+  await page.keyboard.press('Escape');
+  await sleep(900);
+  // Expanded photo: same F, same shrink control.
+  await page.evaluate(() => window.scrollTo(0, document.getElementById('photo').getBoundingClientRect().top + window.scrollY - 120));
+  await sleep(600);
+  const pic = await page.$eval('#photo', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await page.mouse.move(pic.x, pic.y);
+  await sleep(300);
+  await page.keyboard.press('f');
+  await sleep(1200);
+  const st2 = await page.evaluate(() => {
+    const b = document.getElementById('xvk-btn'); const box = document.getElementById('xvk-windowed');
+    return { box: !!box, btn: !!b && getComputedStyle(b).display !== 'none', h: box ? Math.round(box.getBoundingClientRect().height) : 0 };
+  });
+  console.log('state2', JSON.stringify(st2));
+  await shot(page, 'shot-2-photo-expanded.png');
+  await page.keyboard.press('Escape');
+  await sleep(500);
+  // Settings page, rendered from the real options.html with a storage stub.
+  const opt = await browser.newPage();
+  await opt.evaluateOnNewDocument(() => {
+    const store = { defaultSettings: { e: true, i: { p: 0, s: 32, h: 10, v: 10 } }, urlSettings: [{ u: 'x.com', e: true, i: { p: 2 } }, { u: 'reddit.com', e: true, i: {} }] };
+    window.chrome = { storage: { sync: { get: (k, cb) => cb(store), set: (v, cb) => cb && cb() } } };
+  });
+  await opt.goto(url + encodeURIComponent('../options.html'));
+  await sleep(900);
+  await shot(opt, 'shot-3-settings.png');
+  await browser.close();
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });
