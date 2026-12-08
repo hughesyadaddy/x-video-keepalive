@@ -16,6 +16,8 @@ import { handleShortcut } from './shortcuts.js';
 // frame tells its parent, which stretches that iframe over its own viewport (and so on up to
 // the top page). Leaving puts every iframe back exactly as it was.
 export const tellParent = (on) => { if (inFrame) try { parent.postMessage({ xvk: 'frame', on }, '*'); } catch (_) {} };
+export const videoFrames = new WeakSet(); // iframe elements that told us they hold a video
+export const tellHasVideo = () => { if (inFrame) try { parent.postMessage({ xvk: 'hasvideo' }, '*'); } catch (_) {} };
 export const grown = new Map(); // iframe element -> its original style attribute
 export const iframeOf = (w) => {
   const hits = [...document.querySelectorAll('iframe')];
@@ -46,7 +48,11 @@ export const installFrames = () => addEventListener('message', (e) => {
   const d = e.data;
   if (!d || typeof d !== 'object') return;
   if (onSoloMessage(e, d)) return;
-  if (d.xvk === 'frame') {
+  if (d.xvk === 'hasvideo') {
+    const f = iframeOf(e.source);
+    if (f) videoFrames.add(f);
+    tellHasVideo(); // and up again, for frames inside frames
+  } else if (d.xvk === 'frame') {
     const f = iframeOf(e.source);
     if (!f) return;
     if (d.on) {

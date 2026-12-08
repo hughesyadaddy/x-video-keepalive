@@ -46,7 +46,6 @@ const TABLE = {
 const RETURNS = new Set(['f', 'F', 'Escape']);
 
 // Keys the top page hands to an iframe whose video the pointer is over (focus stays out here).
-export const FRAME_KEYS = new Set(['f', 'F', 'm', 'M']);
 export const isShortcut = (key) => Object.prototype.hasOwnProperty.call(TABLE, key) || /^[0-9]$/.test(key);
 
 export const handleShortcut = (v, key, ctx) => {

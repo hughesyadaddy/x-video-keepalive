@@ -5,10 +5,10 @@ import { log, tag } from './log.js';
 import { isTextField } from './input.js';
 import { windowedVideo, isWindowed } from './windowed.js';
 import { closeMedia, openMedia, mediaUnderPointer } from './media.js';
-import { grown, frameUnderPointer } from './frames.js';
+import { grown, frameUnderPointer, videoFrames } from './frames.js';
 import { videoUnderPointer, targetVideo } from './targeting.js';
 import { scheduleOffscreenCheck } from './offscreen.js';
-import { handleShortcut, isShortcut, FRAME_KEYS } from './shortcuts.js';
+import { handleShortcut, isShortcut } from './shortcuts.js';
 
 // Click on the picture toggles play/pause. Chrome's native player only starts from its
 // control bar; sites add click-to-play themselves and some (sotwe) re-render on the click,
@@ -67,12 +67,13 @@ export const installKeys = () => {
         // an iframe of ours is expanded and keyboard focus is out here: tell it to leave
         grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} });
       }
-      if (!v && S.cfg.e && FRAME_KEYS.has(key) && S.mx >= 0) {
+      if (!v && S.cfg.e && (isF || isShortcut(key)) && S.mx >= 0) {
         // F or M with the pointer over an iframe that does not have keyboard focus (a RedGifs embed in a
         // Reddit post): hand the key to that frame. Feeds lay their own link over the embed, so the
         // iframe is usually not the top element; the biggest frame box holding the pointer wins.
         const f = frameUnderPointer();
-        if (f && f.contentWindow) { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} }
+        // F always goes in; any other shortcut only to a frame that said it holds a video.
+        if (f && f.contentWindow && (isF || videoFrames.has(f))) { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} }
       }
       if (v) {
         const win = isWindowed(v);

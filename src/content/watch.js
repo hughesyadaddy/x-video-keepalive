@@ -6,6 +6,7 @@ import { roots, scanRoots } from './shadow.js';
 import { visibleFraction } from './geometry.js';
 import { isWindowed, windowedVideo } from './windowed.js';
 import { settling, onPlay } from './ownership.js';
+import { tellHasVideo } from './frames.js';
 
 // ---- one video at a time, and nothing playing off screen -------------------
 // Both rules are enforced on the video elements themselves (plus a slow sweep), not only on
@@ -63,6 +64,7 @@ export const watchVideos = (deep) => {
   for (const v of list) {
     if (watched.has(v)) continue;
     watched.add(v);
+    tellHasVideo();
     try { io && io.observe(v); } catch (_) {}
     v.addEventListener('playing', () => {
       // X's re-mounted copy right after F/Esc is never the one you want: it must not become the keeper.

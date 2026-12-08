@@ -777,7 +777,6 @@
     }
   };
   var RETURNS = /* @__PURE__ */ new Set(["f", "F", "Escape"]);
-  var FRAME_KEYS = /* @__PURE__ */ new Set(["f", "F", "m", "M"]);
   var isShortcut = (key) => Object.prototype.hasOwnProperty.call(TABLE, key) || /^[0-9]$/.test(key);
   var handleShortcut = (v, key, ctx) => {
     let handled = true;
@@ -793,6 +792,13 @@
   var tellParent = (on) => {
     if (inFrame) try {
       parent.postMessage({ xvk: "frame", on }, "*");
+    } catch (_) {
+    }
+  };
+  var videoFrames = /* @__PURE__ */ new WeakSet();
+  var tellHasVideo = () => {
+    if (inFrame) try {
+      parent.postMessage({ xvk: "hasvideo" }, "*");
     } catch (_) {
     }
   };
@@ -833,7 +839,11 @@
     const d = e.data;
     if (!d || typeof d !== "object") return;
     if (onSoloMessage(e, d)) return;
-    if (d.xvk === "frame") {
+    if (d.xvk === "hasvideo") {
+      const f = iframeOf(e.source);
+      if (f) videoFrames.add(f);
+      tellHasVideo();
+    } else if (d.xvk === "frame") {
       const f = iframeOf(e.source);
       if (!f) return;
       if (d.on) {
@@ -949,6 +959,7 @@
     for (const v of list) {
       if (watched.has(v)) continue;
       watched.add(v);
+      tellHasVideo();
       try {
         io && io.observe(v);
       } catch (_) {
@@ -1066,9 +1077,9 @@
             }
           });
         }
-        if (!v && S.cfg.e && FRAME_KEYS.has(key) && S.mx >= 0) {
+        if (!v && S.cfg.e && (isF || isShortcut(key)) && S.mx >= 0) {
           const f = frameUnderPointer();
-          if (f && f.contentWindow) {
+          if (f && f.contentWindow && (isF || videoFrames.has(f))) {
             try {
               f.contentWindow.postMessage({ xvk: "key", key }, "*");
               handled = true;
