@@ -425,6 +425,24 @@
     if (rad >= Math.min(r.width, r.height) / 2 - 1 && Math.abs(ratio - 1) < 0.2) return false; // circle
     return true;
   };
+  // The iframe under the pointer, whether or not something is laid over it.
+  const frameUnderPointer = () => {
+    if (mx < 0) return undefined;
+    const stack = document.elementsFromPoint(mx, my);
+    for (const el of stack) if (el.tagName === 'IFRAME') return el;
+    const frames = [document, ...[...roots].filter((r) => r.host && r.host.isConnected)];
+    let best, area = 0;
+    for (const root of frames) {
+      for (const f of root.querySelectorAll('iframe')) {
+        const r = f.getBoundingClientRect();
+        if (r.width < 120 || r.height < 90) continue;
+        if (mx < r.left || mx > r.right || my < r.top || my > r.bottom) continue;
+        if (r.width * r.height <= area) continue;
+        best = f; area = r.width * r.height;
+      }
+    }
+    return best;
+  };
   const mediaUnderPointer = () => {
     if (mx < 0) return undefined;
     const stack = document.elementsFromPoint(mx, my);
@@ -702,10 +720,12 @@
         // an iframe of ours is expanded and keyboard focus is out here: tell it to leave
         grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} });
       }
-      if (!v && cfg.e && (key === 'f' || key === 'F') && mx >= 0) {
-        // F with the pointer over an iframe that does not have keyboard focus: hand it to that frame
-        const top = document.elementsFromPoint(mx, my)[0];
-        if (top && top.tagName === 'IFRAME' && top.contentWindow) { try { top.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} }
+      if (!v && cfg.e && isF && mx >= 0) {
+        // F with the pointer over an iframe that does not have keyboard focus (a RedGifs embed in a
+        // Reddit post): hand the key to that frame. Feeds lay their own link over the embed, so the
+        // iframe is usually not the top element; the biggest frame box holding the pointer wins.
+        const f = frameUnderPointer();
+        if (f && f.contentWindow) { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} }
       }
       if (v) {
         const win = isWindowed(v);
