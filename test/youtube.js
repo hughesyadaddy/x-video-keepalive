@@ -75,7 +75,9 @@ const offscreenPauses = (page) => page.evaluate(() => (window.__xvkLog || []).fi
   await sleep(600);
   check('scrolling back and forth never pauses it', await playing(page, 'a'), await offscreenPauses(page));
 
-  // Windowed fullscreen still works on YouTube.
+  // Windowed fullscreen still works on YouTube (back at the top, pointer on the video).
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await sleep(400);
   await page.mouse.move(320, 180);
   await sleep(200);
   await page.keyboard.press('f');
