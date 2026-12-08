@@ -248,6 +248,41 @@
     }, 300);
   };
 
+  // src/content/solo.js
+  var pauseOthers = (keep) => {
+    allVideos().forEach((o) => {
+      if (o === keep || o.paused || o.ended) return;
+      log("solo", { paused: tag(o), ct: +o.currentTime.toFixed(1), how: "expand" });
+      nativePause.call(o);
+    });
+  };
+  var frames = () => [...document.querySelectorAll("iframe")];
+  var post = (w, msg) => {
+    try {
+      w.postMessage(msg, "*");
+    } catch (_) {
+    }
+  };
+  var soloEverywhere = (keep) => {
+    pauseOthers(keep);
+    if (window !== window.top) post(window.parent, { xvk: "solo-up" });
+    for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: "solo-down" });
+  };
+  var onSoloMessage = (e, d) => {
+    if (d.xvk === "solo-down" && e.source === window.parent) {
+      pauseOthers(null);
+      for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: "solo-down" });
+      return true;
+    }
+    if (d.xvk === "solo-up") {
+      pauseOthers(null);
+      if (window !== window.top) post(window.parent, { xvk: "solo-up" });
+      for (const f of frames()) if (f.contentWindow && f.contentWindow !== e.source) post(f.contentWindow, { xvk: "solo-down" });
+      return true;
+    }
+    return false;
+  };
+
   // src/content/windowed.js
   var isWindowed = (v) => !!S.win && S.win.video === v;
   var windowedVideo = () => S.win && S.win.video.isConnected ? S.win.video : void 0;
@@ -304,6 +339,7 @@
     if (S.win.wasPlaying) v.play().catch(() => {
     });
     log("enter", { src: [v.videoWidth, v.videoHeight] });
+    soloEverywhere(v);
     tellParent(true);
     return true;
   };
@@ -521,9 +557,9 @@
     if (S.mx < 0) return void 0;
     const stack = document.elementsFromPoint(S.mx, S.my);
     for (const el of stack) if (el.tagName === "IFRAME") return el;
-    const frames = [document, ...[...roots].filter((r) => r.host && r.host.isConnected)];
+    const frames2 = [document, ...[...roots].filter((r) => r.host && r.host.isConnected)];
     let best, area = 0;
-    for (const root of frames) {
+    for (const root of frames2) {
       for (const f of root.querySelectorAll("iframe")) {
         const r = f.getBoundingClientRect();
         if (r.width < 120 || r.height < 90) continue;
@@ -538,6 +574,7 @@
   var installFrames = () => addEventListener("message", (e) => {
     const d = e.data;
     if (!d || typeof d !== "object") return;
+    if (onSoloMessage(e, d)) return;
     if (d.xvk === "frame") {
       const f = iframeOf(e.source);
       if (!f) return;

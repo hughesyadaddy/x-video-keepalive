@@ -8,6 +8,7 @@ import { allVideos, roots } from './shadow.js';
 import { visibleFraction } from './geometry.js';
 import { MIN_VISIBLE, inFrame } from './config.js';
 import { S } from './state.js';
+import { onSoloMessage } from './solo.js';
 
 // ---- videos inside iframes (RedGifs and other embeds) --------------------------------
 // This script runs in every frame. Windowed inside an iframe only fills the iframe, so the
@@ -43,6 +44,7 @@ export const frameUnderPointer = () => {
 export const installFrames = () => addEventListener('message', (e) => {
   const d = e.data;
   if (!d || typeof d !== 'object') return;
+  if (onSoloMessage(e, d)) return;
   if (d.xvk === 'frame') {
     const f = iframeOf(e.source);
     if (!f) return;

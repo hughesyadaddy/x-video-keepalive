@@ -1,4 +1,5 @@
 // Built-in windowed fullscreen: move a <video> into a fixed full-viewport box and back.
+import { soloEverywhere } from './solo.js';
 import { BOX_ID, SETTLE_MS } from './config.js';
 import { S } from './state.js';
 import { log } from './log.js';
@@ -54,6 +55,9 @@ export const enterWindowed = (v) => {
   document.documentElement.setAttribute('data-xvk-windowed', '');
   if (S.win.wasPlaying) v.play().catch(() => {});
   log('enter', { src: [v.videoWidth, v.videoHeight] });
+  // The expanded video is the only one playing, whatever UI sits around it (a carousel, a sidebar
+  // player, an embed in another frame).
+  soloEverywhere(v);
   tellParent(true);
   return true;
 };
