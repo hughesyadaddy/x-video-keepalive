@@ -25,7 +25,7 @@ origin through request interception so the hostname rule is exercised, not stubb
 | YouTube never pauses on scroll or carousel | one `onYouTube` rule, applied on every pause path, all YouTube hosts and `youtu.be` | `youtube.js` |
 | Rotated `<video>` (X live streams) shown upright while windowed, X's transform put back on leave | same | `standalone.js` |
 | Video never keeps keyboard focus, so Chrome's own controls can't swallow Esc/Space/F | same 250 ms check | — |
-| YouTube-style keys: Space/K, J/L, ←/→, 0–9, Home/End, ↑/↓, M, </>, ,/. | same, on the video under the pointer, else focused, else playing | `standalone.js` |
+| Keyboard shortcuts on every video: Space/K, J/L, ←/→, 0–9, Home/End, ↑/↓, M, </>, ,/. | same, on the video under the pointer, else focused, else playing | `standalone.js` |
 | F is about the video under the cursor only; Esc leaves | same | `standalone.js`, `inputs.js` |
 | Keys never fire while typing in a field, including inside shadow roots | same | `inputs.js` |
 | Click the picture to play/pause; the site never sees a double toggle | same | `standalone.js` |

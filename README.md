@@ -8,7 +8,7 @@ no tracking.
 - **Windowed fullscreen with `F`.** The video under your pointer fills the browser window, starts
   playing and unmutes. `F` or `Escape` puts it back exactly where it was. Built in; no second
   extension needed.
-- **YouTube-style keys on every site**, on the windowed video, else the one under the pointer,
+- **keyboard shortcuts on every video on every site**, on the windowed video, else the one under the pointer,
   else the one you started: `Space`/`K` play-pause, `J`/`L` back/forward 10s, `←`/`→` 5s,
   `0`-`9` jump to 0-90%, `Home`/`End`, `↑`/`↓` volume, `M` mute, `<`/`>` speed, `,`/`.` frame
   step while paused.

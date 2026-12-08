@@ -1,6 +1,6 @@
 // X Video Keep Alive Full Screen, by Lokey Labs
 //
-// Keeps the video you started playing, adds YouTube-style keys and a built-in windowed
+// Keeps the video you started playing, adds keyboard shortcuts on every video and a built-in windowed
 // fullscreen (F) on every site.
 // On X: a video YOU started can be paused only by you, or by X scrolling it away.
 // X's player otherwise calls video.pause() on its own 0.1-2.7s after play.
@@ -469,7 +469,7 @@
   addEventListener('mouseout', (e) => { if (!e.relatedTarget && (mx < 0)) hideBtn(); }, { capture: true, passive: true });
   setInterval(() => { if (btn && btn.style.display !== 'none') queueBtn(); }, 500);
 
-  // YouTube-style keys. Ours run first and X's player never sees them.
+  // Keyboard shortcuts on every video. Ours run first and X's player never sees them.
   addEventListener(
     'keydown',
     (e) => {
