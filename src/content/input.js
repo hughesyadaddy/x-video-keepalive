@@ -23,7 +23,7 @@ export const extActive = (now) =>
 
 // Any pointer event gives the position (a page that loads, or a tab you come back to, with the
 // pointer already resting on a video sends mouseover/pointerover but no movement).
-const track = (e) => { if (e.isTrusted && e.clientX >= 0) { S.mx = e.clientX; S.my = e.clientY; } };
+const track = (e) => { if (e.isTrusted && e.clientX >= 0) { S.ptrFrame = null; S.mx = e.clientX; S.my = e.clientY; } };
 
 export const installInput = () => {
   ['pointerdown', 'pointerup', 'keydown'].forEach((t) => addEventListener(t, onInput, true));

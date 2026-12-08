@@ -77,6 +77,8 @@
     mx: -1,
     // pointer position, -1 when it is over no page
     my: -1,
+    ptrFrame: null,
+    // the iframe the pointer is inside (it told us), or null
     // windowed fullscreen: { video, box, holder, style, controls, wasPlaying, scrolls } or null
     win: null,
     // expanded image / GIF: { el, box, scrolls } or null
@@ -118,6 +120,7 @@
   var extActive = (now) => S.extAt !== 0 && (now - S.extAt < EXT_WINDOW_MS || now - S.extLast < EXT_ROLLING_MS);
   var track = (e) => {
     if (e.isTrusted && e.clientX >= 0) {
+      S.ptrFrame = null;
       S.mx = e.clientX;
       S.my = e.clientY;
     }
@@ -825,6 +828,7 @@
     else f.setAttribute("style", st);
   };
   var frameUnderPointer = () => {
+    if (S.ptrFrame && S.ptrFrame.isConnected) return S.ptrFrame;
     if (S.mx < 0) return void 0;
     const stack = document.elementsFromPoint(S.mx, S.my);
     for (const el of stack) if (el.tagName === "IFRAME") return el;
@@ -842,10 +846,39 @@
     }
     return best;
   };
-  var installFrames = () => addEventListener("message", (e) => {
+  var ptrSent = false;
+  var tellPointer = (on) => {
+    if (inFrame && on !== ptrSent) {
+      ptrSent = on;
+      try {
+        parent.postMessage({ xvk: "ptr", on }, "*");
+      } catch (_) {
+      }
+    }
+  };
+  var installFrames = () => {
+    if (inFrame) {
+      ["pointermove", "mouseover", "pointerdown"].forEach((t) => addEventListener(t, (e) => {
+        if (e.isTrusted) tellPointer(true);
+      }, { capture: true, passive: true }));
+      document.addEventListener("mouseleave", () => tellPointer(false), { passive: true });
+    }
+    addEventListener("message", onMessage);
+  };
+  var onMessage = (e) => {
     const d = e.data;
     if (!d || typeof d !== "object") return;
     if (onSoloMessage(e, d)) return;
+    if (d.xvk === "ptr") {
+      const f = iframeOf(e.source);
+      if (!f) return;
+      S.ptrFrame = d.on ? f : null;
+      if (inFrame) {
+        ptrSent = false;
+        tellPointer(!!d.on);
+      }
+      return;
+    }
     if (d.xvk === "hasvideo") {
       const f = iframeOf(e.source);
       if (f) videoFrames.add(f);
@@ -884,7 +917,7 @@
         handleShortcut(v, d.key, { win: isWindowed(v) });
       }
     }
-  });
+  };
 
   // src/content/ownership.js
   var ownedAt = /* @__PURE__ */ new WeakMap();
@@ -1087,7 +1120,7 @@
             }
           });
         }
-        if (!v && S.cfg.e && (isF || isShortcut(key)) && S.mx >= 0) {
+        if (!v && S.cfg.e && (isF || isShortcut(key)) && (S.mx >= 0 || S.ptrFrame)) {
           const f = frameUnderPointer();
           if (f && f.contentWindow && (isF || videoFrames.has(f))) {
             try {

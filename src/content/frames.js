@@ -28,6 +28,8 @@ const GROW = [['position', 'fixed'], ['inset', '0'], ['width', '100vw'], ['heigh
 export const shrink = (f) => { if (!grown.has(f)) return; const st = grown.get(f); grown.delete(f); release(f); if (st === null) f.removeAttribute('style'); else f.setAttribute('style', st); };
 // The iframe under the pointer, whether or not something is laid over it.
 export const frameUnderPointer = () => {
+  // The pointer is over an iframe that told us so: the page itself never sees pointer events there.
+  if (S.ptrFrame && S.ptrFrame.isConnected) return S.ptrFrame;
   if (S.mx < 0) return undefined;
   const stack = document.elementsFromPoint(S.mx, S.my);
   for (const el of stack) if (el.tagName === 'IFRAME') return el;
@@ -44,10 +46,28 @@ export const frameUnderPointer = () => {
   }
   return best;
 };
-export const installFrames = () => addEventListener('message', (e) => {
+// A frame tells its parent when the pointer is inside it (pointer events never cross a frame boundary),
+// so F and M typed on the page reach the video the pointer is over, with or without a link laid over it.
+let ptrSent = false;
+const tellPointer = (on) => { if (inFrame && on !== ptrSent) { ptrSent = on; try { parent.postMessage({ xvk: 'ptr', on }, '*'); } catch (_) {} } };
+export const installFrames = () => {
+  if (inFrame) {
+    ['pointermove', 'mouseover', 'pointerdown'].forEach((t) => addEventListener(t, (e) => { if (e.isTrusted) tellPointer(true); }, { capture: true, passive: true }));
+    document.addEventListener('mouseleave', () => tellPointer(false), { passive: true });
+  }
+  addEventListener('message', onMessage);
+};
+const onMessage = (e) => {
   const d = e.data;
   if (!d || typeof d !== 'object') return;
   if (onSoloMessage(e, d)) return;
+  if (d.xvk === 'ptr') {
+    const f = iframeOf(e.source);
+    if (!f) return;
+    S.ptrFrame = d.on ? f : null;
+    if (inFrame) { ptrSent = false; tellPointer(!!d.on); } // and up again, for frames inside frames
+    return;
+  }
   if (d.xvk === 'hasvideo') {
     const f = iframeOf(e.source);
     if (f) videoFrames.add(f);
@@ -78,4 +98,4 @@ export const installFrames = () => addEventListener('message', (e) => {
     const v = windowedVideo() || videoUnderPointer() || targetVideo() || allVideos().find((x) => visibleFraction(x) >= MIN_VISIBLE);
     if (v) { if (v.paused && (d.key === 'f' || d.key === 'F') && !isWindowed(v)) v.play().catch(() => {}); handleShortcut(v, d.key, { win: isWindowed(v) }); }
   }
-});
+};

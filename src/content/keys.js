@@ -68,7 +68,7 @@ export const installKeys = () => {
         // an iframe of ours is expanded and keyboard focus is out here: tell it to leave
         grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} });
       }
-      if (!v && S.cfg.e && (isF || isShortcut(key)) && S.mx >= 0) {
+      if (!v && S.cfg.e && (isF || isShortcut(key)) && (S.mx >= 0 || S.ptrFrame)) {
         // F or M with the pointer over an iframe that does not have keyboard focus (a RedGifs embed in a
         // Reddit post): hand the key to that frame. Feeds lay their own link over the embed, so the
         // iframe is usually not the top element; the biggest frame box holding the pointer wins.
