@@ -43,7 +43,8 @@ Description: paste `store/description.txt` (plain text, no markdown).
 | Screenshot 5 | 1280 × 800 | `brand/shot-5-settings.png` |
 | Manifest icons | 16, 32, 48, 128 | `brand/icon-*.png` → `icons/` |
 
-The screenshots are captured from the built extension running in Chrome: the real windowed player,
+Screenshot footage is Big Buck Bunny (Blender Foundation, CC BY 3.0), credited on the last line of the
+description. The screenshots are captured from the built extension running in Chrome: the real windowed player,
 shrink icon, per-site settings and multi-video behaviour, on a neutral local feed. No X or YouTube
 interface, marks or account details appear, and no control, badge or performance claim is invented.
 Neutral feed pages avoid third-party branding and keep the listing compliant.
