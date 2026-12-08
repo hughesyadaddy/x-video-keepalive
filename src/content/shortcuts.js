@@ -25,30 +25,22 @@ const playPause = (v) => { if (v.paused) v.play().catch(() => {}); else nativePa
 const back10 = (v) => seek(v, -10);
 const fwd10 = (v) => seek(v, 10);
 // M makes the video audible, not just "not muted": players mute either with muted=true or a
-// volume of 0, and X re-asserts muted right after a key press, so restore the last real volume
-// and hold it for a moment against the site's own handler.
+// volume of 0, and X re-asserts muted right after a key press. Restore the last real volume and
+// keep it for a moment, cancelling on the next press so M always toggles what the user hears.
+const stopHold = (v) => { if (v.xvkHold) { clearInterval(v.xvkHold); v.xvkHold = null; } };
 const mute = (v) => {
-  if (!v.muted && v.volume > 0) {
-    if (v.volume > 0) v.dataset.xvkVol = String(v.volume);
-    v.muted = true;
-    return;
-  }
+  stopHold(v);
+  const audible = !v.muted && v.volume > 0;
+  if (audible) { v.dataset.xvkVol = String(v.volume); v.muted = true; return; }
   const want = Number(v.dataset.xvkVol) || 1;
   v.muted = false;
   if (!(v.volume > 0)) v.volume = want;
-  if (v.xvkHold) return;
-  v.xvkHold = true;
-  const until = performance.now() + 400;
-  const hold = () => {
-    if (performance.now() > until) {
-      v.removeEventListener('volumechange', hold);
-      v.xvkHold = false;
-      return;
-    }
+  const until = Date.now() + 350;
+  v.xvkHold = setInterval(() => {
+    if (Date.now() > until) { stopHold(v); return; }
     if (v.muted) v.muted = false;
     if (!(v.volume > 0)) v.volume = want;
-  };
-  v.addEventListener('volumechange', hold);
+  }, 40);
 };
 
 const TABLE = {
