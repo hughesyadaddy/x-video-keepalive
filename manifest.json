@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "X Video Keep Alive Full Screen",
   "short_name": "X Keep Alive",
-  "version": "2.8.2",
-  "description": "Stops X from pausing your videos, and gives every video on every site windowed full screen (F or a button), keyboard shortcuts on every video and tidy scrolling.",
+  "version": "2.9.0",
+  "description": "Stops X pausing videos you started, adds keyboard shortcuts and a built-in full screen on every video, plus F on any big image or GIF. Pauses videos that scroll off screen and plays one video at a time.",
   "minimum_chrome_version": "111",
   "icons": {
     "16": "icons/icon-16.png",
