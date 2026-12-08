@@ -13,6 +13,6 @@
     </linearGradient>
   </defs>
   <rect width="1024" height="1024" rx="228" fill="url(#tile)"/>
-  <path d="M660 268 A290 290 0 1 1 312 300" fill="none" stroke="url(#flame)" stroke-width="118" stroke-linecap="round"/>
-  <path d="M446 372 L446 652 L706 512 Z" fill="#F7F8FB" stroke="#F7F8FB" stroke-width="70" stroke-linejoin="round"/>
+  <path d="M700 286 A296 296 0 1 1 300 330" fill="none" stroke="url(#flame)" stroke-width="126" stroke-linecap="round"/>
+  <path d="M452 366 L452 658 L716 512 Z" fill="#F7F8FB" stroke="#F7F8FB" stroke-width="76" stroke-linejoin="round"/>
 </svg>
