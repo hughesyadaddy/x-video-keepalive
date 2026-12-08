@@ -292,14 +292,15 @@
     if (!h) return;
     clearInterval(h.timer);
     v.removeEventListener("volumechange", h.fix);
+    v.removeEventListener("pause", h.fix);
     v.xvkHold = null;
   };
   var setAudible = (v) => {
     if (!(v.volume > 0)) v.volume = volOf(v);
     v.muted = false;
   };
-  var holdAudible = (v, audible, ms, watchVol = false) => {
-    const want = { muted: !audible, vol: volOf(v), watchVol };
+  var holdAudible = (v, audible, ms, watchVol = false, play = false) => {
+    const want = { muted: !audible, vol: volOf(v), watchVol, play };
     const until = Date.now() + ms;
     if (v.xvkHold) {
       v.xvkHold.want = want;
@@ -315,9 +316,12 @@
       }
       if (v.muted !== h.want.muted) v.muted = h.want.muted;
       if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
+      if (h.want.play && v.paused && !v.ended) v.play().catch(() => {
+      });
     };
     h.timer = setInterval(h.fix, 40);
     v.addEventListener("volumechange", h.fix);
+    v.addEventListener("pause", h.fix);
   };
   var mute = (v) => {
     const audible = !v.muted && v.volume > 0;
@@ -369,7 +373,7 @@
     const scrolls = saveScroll(v);
     v.parentNode.insertBefore(holder, v);
     setAudible(v);
-    holdAudible(v, true, EXPAND_HOLD_MS, true);
+    holdAudible(v, true, EXPAND_HOLD_MS, true, true);
     S.win = { video: v, box, holder, scrolls, style: v.getAttribute("style"), controls: v.controls, wasPlaying: !v.paused && !v.ended };
     S.extAt = performance.now();
     S.settle = { video: v, until: performance.now() + SETTLE_MS };
@@ -740,7 +744,10 @@
   var playPause = (v) => {
     if (v.paused) v.play().catch(() => {
     });
-    else nativePause.call(v);
+    else {
+      stopHold(v);
+      nativePause.call(v);
+    }
   };
   var back10 = (v) => seek(v, -10);
   var fwd10 = (v) => seek(v, 10);
@@ -1023,7 +1030,10 @@
   var togglePlay = (v) => {
     if (v.paused) v.play().catch(() => {
     });
-    else nativePause.call(v);
+    else {
+      stopHold(v);
+      nativePause.call(v);
+    }
   };
   var installKeys = () => {
     addEventListener(

@@ -4,6 +4,7 @@ import { S } from './state.js';
 import { log, tag } from './log.js';
 import { isTextField } from './input.js';
 import { windowedVideo, isWindowed } from './windowed.js';
+import { stopHold } from './audio.js';
 import { closeMedia, openMedia, mediaUnderPointer } from './media.js';
 import { grown, frameUnderPointer, videoFrames } from './frames.js';
 import { videoUnderPointer, targetVideo } from './targeting.js';
@@ -16,7 +17,7 @@ import { handleShortcut, isShortcut } from './shortcuts.js';
 // here before the site sees it; an in-page click toggles only if nothing else reacted.
 const togglePlay = (v) => {
   if (v.paused) v.play().catch(() => {});
-  else nativePause.call(v);
+  else { stopHold(v); nativePause.call(v); }
 };
 
 export const installKeys = () => {

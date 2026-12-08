@@ -38,11 +38,12 @@ export const enterWindowed = (v) => {
   const holder = document.createComment('xvk');
   const scrolls = saveScroll(v);
   v.parentNode.insertBefore(holder, v);
-  // Expanding means you want to hear it: X autoplays muted, and X mutes the remounted player again.
+  // Expanding means you want to hear it and see it move (the hold also undoes a pause the site or Chrome's
+  // autoplay rule makes right after the expand): X autoplays muted, and X mutes the remounted player again.
   // This is the only place that does it, so F, the button, a key forwarded into an iframe and an
   // expanded GIF all behave the same.
   setAudible(v);
-  holdAudible(v, true, EXPAND_HOLD_MS, true);
+  holdAudible(v, true, EXPAND_HOLD_MS, true, true);
   S.win = { video: v, box, holder, scrolls, style: v.getAttribute('style'), controls: v.controls, wasPlaying: !v.paused && !v.ended };
   S.extAt = performance.now();
   S.settle = { video: v, until: performance.now() + SETTLE_MS };

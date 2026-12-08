@@ -11,14 +11,15 @@ export const stopHold = (v) => {
   if (!h) return;
   clearInterval(h.timer);
   v.removeEventListener('volumechange', h.fix);
+  v.removeEventListener('pause', h.fix);
   v.xvkHold = null;
 };
 export const setAudible = (v) => {
   if (!(v.volume > 0)) v.volume = volOf(v);
   v.muted = false;
 };
-export const holdAudible = (v, audible, ms, watchVol = false) => {
-  const want = { muted: !audible, vol: volOf(v), watchVol };
+export const holdAudible = (v, audible, ms, watchVol = false, play = false) => {
+  const want = { muted: !audible, vol: volOf(v), watchVol, play };
   const until = Date.now() + ms;
   if (v.xvkHold) {
     v.xvkHold.want = want;
@@ -34,9 +35,13 @@ export const holdAudible = (v, audible, ms, watchVol = false) => {
     // Volume is only re-asserted where it is ours to assert (the expand, where we restored it):
     // a mute the site or the user makes with volume 0 stays theirs.
     if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
+    // After the expand: playing. Chrome pauses a muted autoplay video the moment it is unmuted without a
+    // gesture in its own frame (RedGifs), and players pause when their box resizes.
+    if (h.want.play && v.paused && !v.ended) v.play().catch(() => {});
   };
   h.timer = setInterval(h.fix, 40);
   v.addEventListener('volumechange', h.fix);
+  v.addEventListener('pause', h.fix);
 };
 // M toggles what the user hears, from the state he can hear now (silent means make it audible),
 // and the result is held briefly so a site cannot undo it.
