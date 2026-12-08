@@ -390,7 +390,7 @@
     if (performance.now() - lastScan < 1500) return;
     lastScan = performance.now();
     watchVideos(true);
-  }).observe(document.documentElement, { childList: true, subtree: true });
+  }).observe(document, { childList: true, subtree: true }); // `document`: <html> does not exist yet at document_start
   setInterval(() => watchVideos(false), 1500);
   setInterval(soloSweep, 700);
 
