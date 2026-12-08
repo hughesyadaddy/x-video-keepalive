@@ -1,0 +1,28 @@
+<!doctype html><title>redditcard</title>
+<style>
+ body{margin:0;background:#1a1a1b;color:#ddd;font:14px system-ui}
+ post{display:block;margin:18px auto;width:520px;background:#272729;border-radius:8px;overflow:hidden}
+ video{display:block;width:100%}
+ p{margin:8px 10px}
+</style>
+<div id="feed"></div>
+<script>
+// The shape of one Reddit feed post: the post card owns its player, and the player pauses on its own
+// when the card re-renders (the video leaves the card) or the pointer leaves the card while it hovers.
+for (let i = 0; i < 3; i++) {
+  const card = document.createElement('post');
+  card.innerHTML = '<video src="clip.mp4" muted loop playsinline' + (i ? '' : ' autoplay') + '></video><p>post ' + i + '</p>';
+  document.getElementById('feed').appendChild(card);
+}
+document.querySelectorAll('post').forEach((card) => {
+  const v = card.querySelector('video');
+  // the site re-renders its player after the video leaves the card and pauses it a moment later
+  new MutationObserver(() => {
+    if (card.querySelector('video')) return;
+    setTimeout(() => { if (v.isConnected && !v.paused) v.pause(); }, 1400);
+  }).observe(card, { childList: true, subtree: true });
+  // hover-to-play, like the feed: entering plays it, leaving pauses it
+  card.addEventListener('mouseenter', () => { v.muted = true; v.play().catch(() => {}); });
+  card.addEventListener('mouseleave', () => setTimeout(() => { if (v.isConnected && !v.paused) v.pause(); }, 400));
+});
+</script>

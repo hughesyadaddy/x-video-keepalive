@@ -1,0 +1,23 @@
+const fs = require('fs'); const path = require('path'); const h = require('./harness');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.108 Safari/537.36';
+const SPY = `(() => { if (window.__spy) return; window.__spy = []; const t0 = performance.now();
+  const L = (e, o) => window.__spy.push(Object.assign({ t: Math.round(performance.now() - t0), e }, o));
+  const np = HTMLMediaElement.prototype.pause;
+  HTMLMediaElement.prototype.pause = function () { L('pause()', { st: (new Error().stack || '').split('\\n').slice(2, 7).map(s => s.trim().slice(0, 90)) }); return np.apply(this, arguments); };
+  for (const ev of ['pause','play','emptied']) document.addEventListener(ev, (e) => L('ev:' + ev, { m: e.target.muted, p: e.target.paused }), true);
+  L('spy'); })()`;
+(async () => {
+  const browser = await h.launch();
+  const page = await browser.newPage();
+  for (const c of JSON.parse(fs.readFileSync(path.join(__dirname, 'reddit-cookies.json'), 'utf8'))) await browser.setCookie(c).catch(() => {});
+  await page.setUserAgent(UA); await page.setExtraHTTPHeaders({ 'accept-language': 'en-US,en;q=0.9' });
+  await page.goto('https://www.reddit.com/r/adorableporn/', { waitUntil: 'domcontentloaded', timeout: 45000 }); await sleep(8000);
+  const pt = await page.evaluate(() => { const p = [...document.querySelectorAll('shreddit-post')].find((x) => /redgifs/.test(x.getAttribute('domain') || '')); p.scrollIntoView({ block: 'center' }); const m = p.querySelector('[slot=post-media-container]'); const b = m.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, html: m.innerHTML.replace(/\s+/g, ' ').slice(0, 900) }; });
+  console.log('media', pt.w, pt.h, '\n', pt.html);
+  await page.mouse.move(pt.x - 30, pt.y - 30); await page.mouse.move(pt.x, pt.y, { steps: 6 }); await sleep(4000);
+  const after = await page.evaluate(() => { const p = [...document.querySelectorAll('shreddit-post')].find((x) => /redgifs/.test(x.getAttribute('domain') || '')); const ifr = []; const walk = (r) => { for (const e of r.querySelectorAll('*')) { if (e.tagName === 'IFRAME') ifr.push(e.src.slice(0, 80)); if (e.shadowRoot) walk(e.shadowRoot); } }; walk(p); return { ifr, vids: [...document.querySelectorAll('video')].length, frames: 0 }; });
+  console.log('after hover', JSON.stringify(after));
+  console.log('frames', page.frames().map((f) => f.url().slice(0, 80)));
+  await browser.close();
+})();
