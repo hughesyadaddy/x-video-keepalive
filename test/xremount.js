@@ -12,13 +12,8 @@ const path = require('path');
 const h = require('./harness');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const raw = fs.readFileSync(path.resolve(__dirname, '../content.js'), 'utf8');
-const MARK = 'const onX = /(^|\\.)(x|twitter)\\.com$/.test(location.hostname);';
-if (!raw.includes(MARK)) {
-  console.log('FAIL the onX line moved; update xguard.js before trusting a pass');
-  process.exit(1);
-}
-const src = raw.replace(MARK, 'const onX = true;');
+const raw = require('child_process').execFileSync('node',[path.resolve(__dirname,'../scripts/build.mjs'),'--force-x','--out',path.resolve(__dirname,'.build')]) && fs.readFileSync(path.resolve(__dirname, '.build/content.js'), 'utf8');
+const src = raw; // built with --force-x, so the X guard is on for the local page
 const exe = process.argv[2] || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 let fails = 0;

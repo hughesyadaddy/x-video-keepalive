@@ -18,3 +18,4 @@ test/.json
 dist/
 logo/
 scratch/
+test/.build/

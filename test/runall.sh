@@ -1,12 +1,15 @@
 #!/bin/bash
-# Runs the headless suites that cover content.js / bridge.js and prints one line each.
+# Runs every headless suite that covers content.js / bridge.js, one line each, and exits non-zero on any failure.
+# CHROME=/path/to/chrome overrides the browser. Needs node on PATH and `npm install` in test/.
 cd "$(dirname "$0")"
-CH=${CHROME:-/usr/bin/chromium}
+CH=${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}
+bad=0
 for t in rules xguard media standalone youtube inputs xremount embed embedlink scrollkeep xform settings dsd bridge-orphan feed scrollbar; do
   case $t in
-    embed|feed|scrollbar) args="../content.js $CH" ;;
-    *) args="$CH" ;;
+    embed|feed|scrollbar) out=$(timeout 150 node $t.js ../content.js "$CH" 2>&1 | tail -3 | tr '\n' ' ') ;;
+    *) out=$(timeout 150 node $t.js "$CH" 2>&1 | tail -3 | tr '\n' ' ') ;;
   esac
-  out=$(timeout 150 node $t.js $args 2>&1 | tail -3 | tr '\n' ' ')
-  echo "$t: ${out:0:180}"
+  case "$out" in *FAIL*|*Error*|*threw*) bad=1; mark=FAIL ;; *) mark=ok ;; esac
+  echo "$mark $t: ${out:0:160}"
 done
+exit $bad

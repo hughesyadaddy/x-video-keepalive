@@ -1,0 +1,66 @@
+// Iframe windowed fullscreen: tell the parent, grow/shrink iframes, handle xvk frame/key messages.
+import { lockScroll } from './scroll.js';
+import { leaveWindowed, enterWindowed, isWindowed, windowedVideo } from './windowed.js';
+import { closeMedia } from './media.js';
+import { videoUnderPointer, targetVideo } from './targeting.js';
+import { allVideos, roots } from './shadow.js';
+import { visibleFraction } from './geometry.js';
+import { MIN_VISIBLE, inFrame } from './config.js';
+import { S } from './state.js';
+
+// ---- videos inside iframes (RedGifs and other embeds) --------------------------------
+// This script runs in every frame. Windowed inside an iframe only fills the iframe, so the
+// frame tells its parent, which stretches that iframe over its own viewport (and so on up to
+// the top page). Leaving puts every iframe back exactly as it was.
+export const tellParent = (on) => { if (inFrame) try { parent.postMessage({ xvk: 'frame', on }, '*'); } catch (_) {} };
+export const grown = new Map(); // iframe element -> its original style attribute
+export const iframeOf = (w) => {
+  const hits = [...document.querySelectorAll('iframe')];
+  for (const r of roots) if (r.host && r.host.isConnected) hits.push(...r.querySelectorAll('iframe'));
+  return hits.find((f) => f.contentWindow === w);
+};
+const GROW = [['position', 'fixed'], ['inset', '0'], ['width', '100vw'], ['height', '100vh'], ['max-width', 'none'], ['max-height', 'none'], ['margin', '0'], ['border', '0'], ['z-index', '2147483647'], ['transform', 'none']];
+export const shrink = (f) => { if (!grown.has(f)) return; const st = grown.get(f); grown.delete(f); if (st === null) f.removeAttribute('style'); else f.setAttribute('style', st); };
+// The iframe under the pointer, whether or not something is laid over it.
+export const frameUnderPointer = () => {
+  if (S.mx < 0) return undefined;
+  const stack = document.elementsFromPoint(S.mx, S.my);
+  for (const el of stack) if (el.tagName === 'IFRAME') return el;
+  const frames = [document, ...[...roots].filter((r) => r.host && r.host.isConnected)];
+  let best, area = 0;
+  for (const root of frames) {
+    for (const f of root.querySelectorAll('iframe')) {
+      const r = f.getBoundingClientRect();
+      if (r.width < 120 || r.height < 90) continue;
+      if (S.mx < r.left || S.mx > r.right || S.my < r.top || S.my > r.bottom) continue;
+      if (r.width * r.height <= area) continue;
+      best = f; area = r.width * r.height;
+    }
+  }
+  return best;
+};
+export const installFrames = () => addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || typeof d !== 'object') return;
+  if (d.xvk === 'frame') {
+    const f = iframeOf(e.source);
+    if (!f) return;
+    if (d.on) {
+      if (!grown.has(f)) grown.set(f, f.getAttribute('style'));
+      for (const [k, val] of GROW) f.style.setProperty(k, val, 'important');
+      lockScroll();
+      document.documentElement.setAttribute('data-xvk-windowed', '');
+      tellParent(true);
+    } else {
+      shrink(f);
+      if (!grown.size) { if (!S.win) document.documentElement.removeAttribute('data-xvk-windowed'); tellParent(false); }
+    }
+  } else if (d.xvk === 'key' && e.source === window.parent && d.key === 'Escape') {
+    if (S.win) leaveWindowed(); else if (S.overlay) closeMedia(); else grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key: 'Escape' }, '*'); } catch (_) {} });
+  } else if (d.xvk === 'key' && e.source === window.parent && (d.key === 'f' || d.key === 'F')) {
+    // The page laid its own link over this frame, so no pointer event ever reached us here:
+    // fall back to the video that is playing or focused inside the frame.
+    const v = windowedVideo() || videoUnderPointer() || targetVideo() || allVideos().find((x) => visibleFraction(x) >= MIN_VISIBLE);
+    if (v) { if (isWindowed(v)) leaveWindowed(); else { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
+  }
+});
