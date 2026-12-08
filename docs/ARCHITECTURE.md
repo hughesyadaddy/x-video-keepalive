@@ -13,7 +13,7 @@ Why: `content.js` is one 880-line closure. Everything shares state through `let`
 
 1. No module-level side effects except in `index.js` and in functions named `install*`. Importing a module does nothing.
 2. Shared mutable state lives only in `state.js` (`S`). No module keeps its own copy of a field that another module reads.
-3. Imports go down the table below only (a module may import modules above it). Anything that would be a cycle is called through `api` in `state.js` (late bound: the owner assigns `api.name = fn` in its `install*`/at load, callers use `api.name(...)`).
+3. Modules import what they need by name. Import cycles are allowed (esbuild handles them) only if nothing is used at module top level: every use of an import happens inside a function that runs later, after `index.js` has run. Never read an imported value at top level.
 4. Behaviour must not change. Constants keep their values and comments. Every comment that explains a site quirk (X, Reddit, sotwe, RedGifs) moves with its code.
 5. Names stay the same as in the old `content.js` unless this file says otherwise.
 
@@ -22,7 +22,7 @@ Why: `content.js` is one 880-line closure. Everything shares state through `let`
 | # | File | Owns (old content.js names) | Exports |
 | - | --- | --- | --- |
 | 1 | `config.js` | constants, `onYouTube`, `onX` (`__FORCE_X__ \|\| regex`), `inFrame`, `nativePause` | named consts |
-| 2 | `state.js` | `S`: `win, overlay, lastInputAt, lastInputTarget, extAt, extLast, settle, mx, my, btn, btnVideo, cfg`; `api` | `S, api` |
+| 2 | `state.js` | `S`: `win, overlay, lastInputAt, lastInputTarget, extAt, extLast, settle, mx, my, btn, btnVideo, cfg, claimed` | `S` |
 | 3 | `log.js` | `LOG` (`window.__xvkLog`), `log`, `tag` | `log, tag` |
 | 4 | `shadow.js` | `roots, playHooks`, attachShadow hook, `scanRoots, allVideos, upOne, hostsOf` | `installShadowHook(), roots, playHooks, scanRoots, allVideos, upOne, hostsOf` |
 | 5 | `geometry.js` | `visibleFraction, playerOf, boxOf, within, inputWasOnPlayer` | same |
