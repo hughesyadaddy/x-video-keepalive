@@ -283,6 +283,56 @@
     return false;
   };
 
+  // src/content/audio.js
+  var HOLD_MS = 350;
+  var EXPAND_HOLD_MS = 1200;
+  var volOf = (v) => Number(v.dataset.xvkVol) || (v.volume > 0 ? v.volume : 1);
+  var stopHold = (v) => {
+    const h = v.xvkHold;
+    if (!h) return;
+    clearInterval(h.timer);
+    v.removeEventListener("volumechange", h.fix);
+    v.xvkHold = null;
+  };
+  var setAudible = (v) => {
+    if (!(v.volume > 0)) v.volume = volOf(v);
+    v.muted = false;
+  };
+  var holdAudible = (v, audible, ms, watchVol = false) => {
+    const want = { muted: !audible, vol: volOf(v), watchVol };
+    const until = Date.now() + ms;
+    if (v.xvkHold) {
+      v.xvkHold.want = want;
+      if (until > v.xvkHold.until) v.xvkHold.until = until;
+      v.xvkHold.fix();
+      return;
+    }
+    const h = v.xvkHold = { want, until };
+    h.fix = () => {
+      if (Date.now() > h.until || !v.isConnected) {
+        stopHold(v);
+        return;
+      }
+      if (v.muted !== h.want.muted) v.muted = h.want.muted;
+      if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
+    };
+    h.timer = setInterval(h.fix, 40);
+    v.addEventListener("volumechange", h.fix);
+  };
+  var mute = (v) => {
+    const audible = !v.muted && v.volume > 0;
+    if (audible) {
+      v.dataset.xvkVol = String(v.volume);
+      v.muted = true;
+    } else setAudible(v);
+    holdAudible(v, !audible, HOLD_MS);
+  };
+  var fade = (v, d) => {
+    stopHold(v);
+    v.volume = Math.min(1, Math.max(0, v.volume + d));
+    v.muted = v.volume === 0;
+  };
+
   // src/content/windowed.js
   var isWindowed = (v) => !!S.win && S.win.video === v;
   var windowedVideo = () => S.win && S.win.video.isConnected ? S.win.video : void 0;
@@ -318,6 +368,8 @@
     const holder = document.createComment("xvk");
     const scrolls = saveScroll(v);
     v.parentNode.insertBefore(holder, v);
+    setAudible(v);
+    holdAudible(v, true, EXPAND_HOLD_MS, true);
     S.win = { video: v, box, holder, scrolls, style: v.getAttribute("style"), controls: v.controls, wasPlaying: !v.paused && !v.ended };
     S.extAt = performance.now();
     S.settle = { video: v, until: performance.now() + SETTLE_MS };
@@ -669,6 +721,74 @@
     return true;
   };
 
+  // src/content/shortcuts.js
+  var seek = (v, d) => {
+    v.currentTime = Math.min(v.duration || Infinity, Math.max(0, v.currentTime + d));
+  };
+  var vol = (v, d) => fade(v, d);
+  var rate = (v, d) => {
+    v.playbackRate = Math.min(2, Math.max(0.25, Math.round((v.playbackRate + d) * 4) / 4));
+  };
+  var fullscreen = (v, key, ctx) => {
+    if (!ctx.win) {
+      if (v.paused) v.play().catch(() => {
+      });
+    }
+    return ctx.win ? leaveWindowed() : enterWindowed(v);
+  };
+  var escape = (v, key, ctx) => ctx.win ? leaveWindowed() : closeMedia();
+  var playPause = (v) => {
+    if (v.paused) v.play().catch(() => {
+    });
+    else nativePause.call(v);
+  };
+  var back10 = (v) => seek(v, -10);
+  var fwd10 = (v) => seek(v, 10);
+  var TABLE = {
+    f: fullscreen,
+    F: fullscreen,
+    Escape: escape,
+    " ": playPause,
+    k: playPause,
+    K: playPause,
+    j: back10,
+    J: back10,
+    l: fwd10,
+    L: fwd10,
+    ArrowLeft: (v) => seek(v, -5),
+    ArrowRight: (v) => seek(v, 5),
+    Home: (v) => {
+      v.currentTime = 0;
+    },
+    End: (v) => {
+      if (isFinite(v.duration)) v.currentTime = v.duration;
+    },
+    ArrowUp: (v) => vol(v, 0.05),
+    ArrowDown: (v) => vol(v, -0.05),
+    m: mute,
+    M: mute,
+    "<": (v) => rate(v, -0.25),
+    ">": (v) => rate(v, 0.25),
+    ",": (v) => {
+      if (v.paused) seek(v, -1 / 30);
+    },
+    ".": (v) => {
+      if (v.paused) seek(v, 1 / 30);
+    }
+  };
+  var RETURNS = /* @__PURE__ */ new Set(["f", "F", "Escape"]);
+  var FRAME_KEYS = /* @__PURE__ */ new Set(["f", "F", "m", "M"]);
+  var isShortcut = (key) => Object.prototype.hasOwnProperty.call(TABLE, key) || /^[0-9]$/.test(key);
+  var handleShortcut = (v, key, ctx) => {
+    let handled = true;
+    if (Object.prototype.hasOwnProperty.call(TABLE, key)) {
+      const r = TABLE[key](v, key, ctx);
+      if (RETURNS.has(key)) handled = r;
+    } else if (/^[0-9]$/.test(key) && isFinite(v.duration)) v.currentTime = Number(key) / 10 * v.duration;
+    else handled = false;
+    return handled;
+  };
+
   // src/content/frames.js
   var tellParent = (on) => {
     if (inFrame) try {
@@ -739,15 +859,12 @@
         } catch (_2) {
         }
       });
-    } else if (d.xvk === "key" && e.source === window.parent && (d.key === "f" || d.key === "F")) {
+    } else if (d.xvk === "key" && e.source === window.parent && typeof d.key === "string") {
       const v = windowedVideo() || videoUnderPointer() || targetVideo() || allVideos().find((x) => visibleFraction(x) >= MIN_VISIBLE);
       if (v) {
-        if (isWindowed(v)) leaveWindowed();
-        else {
-          if (v.paused) v.play().catch(() => {
-          });
-          enterWindowed(v);
-        }
+        if (v.paused && (d.key === "f" || d.key === "F") && !isWindowed(v)) v.play().catch(() => {
+        });
+        handleShortcut(v, d.key, { win: isWindowed(v) });
       }
     }
   });
@@ -891,124 +1008,6 @@
     );
   };
 
-  // src/content/audio.js
-  var HOLD_MS = 350;
-  var EXPAND_HOLD_MS = 1200;
-  var volOf = (v) => Number(v.dataset.xvkVol) || (v.volume > 0 ? v.volume : 1);
-  var stopHold = (v) => {
-    const h = v.xvkHold;
-    if (!h) return;
-    clearInterval(h.timer);
-    v.removeEventListener("volumechange", h.fix);
-    v.xvkHold = null;
-  };
-  var setAudible = (v) => {
-    if (!(v.volume > 0)) v.volume = volOf(v);
-    v.muted = false;
-  };
-  var holdAudible = (v, audible, ms, watchVol = false) => {
-    const want = { muted: !audible, vol: volOf(v), watchVol };
-    const until = Date.now() + ms;
-    if (v.xvkHold) {
-      v.xvkHold.want = want;
-      if (until > v.xvkHold.until) v.xvkHold.until = until;
-      v.xvkHold.fix();
-      return;
-    }
-    const h = v.xvkHold = { want, until };
-    h.fix = () => {
-      if (Date.now() > h.until || !v.isConnected) {
-        stopHold(v);
-        return;
-      }
-      if (v.muted !== h.want.muted) v.muted = h.want.muted;
-      if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
-    };
-    h.timer = setInterval(h.fix, 40);
-    v.addEventListener("volumechange", h.fix);
-  };
-  var mute = (v) => {
-    const audible = !v.muted && v.volume > 0;
-    if (audible) {
-      v.dataset.xvkVol = String(v.volume);
-      v.muted = true;
-    } else setAudible(v);
-    holdAudible(v, !audible, HOLD_MS);
-  };
-  var fade = (v, d) => {
-    stopHold(v);
-    v.volume = Math.min(1, Math.max(0, v.volume + d));
-    v.muted = v.volume === 0;
-  };
-
-  // src/content/shortcuts.js
-  var seek = (v, d) => {
-    v.currentTime = Math.min(v.duration || Infinity, Math.max(0, v.currentTime + d));
-  };
-  var vol = (v, d) => fade(v, d);
-  var rate = (v, d) => {
-    v.playbackRate = Math.min(2, Math.max(0.25, Math.round((v.playbackRate + d) * 4) / 4));
-  };
-  var fullscreen = (v, key, ctx) => {
-    if (!ctx.win) {
-      setAudible(v);
-      holdAudible(v, true, EXPAND_HOLD_MS, true);
-      if (v.paused) v.play().catch(() => {
-      });
-    }
-    return ctx.win ? leaveWindowed() : enterWindowed(v);
-  };
-  var escape = (v, key, ctx) => ctx.win ? leaveWindowed() : closeMedia();
-  var playPause = (v) => {
-    if (v.paused) v.play().catch(() => {
-    });
-    else nativePause.call(v);
-  };
-  var back10 = (v) => seek(v, -10);
-  var fwd10 = (v) => seek(v, 10);
-  var TABLE = {
-    f: fullscreen,
-    F: fullscreen,
-    Escape: escape,
-    " ": playPause,
-    k: playPause,
-    K: playPause,
-    j: back10,
-    J: back10,
-    l: fwd10,
-    L: fwd10,
-    ArrowLeft: (v) => seek(v, -5),
-    ArrowRight: (v) => seek(v, 5),
-    Home: (v) => {
-      v.currentTime = 0;
-    },
-    End: (v) => {
-      if (isFinite(v.duration)) v.currentTime = v.duration;
-    },
-    ArrowUp: (v) => vol(v, 0.05),
-    ArrowDown: (v) => vol(v, -0.05),
-    m: mute,
-    M: mute,
-    "<": (v) => rate(v, -0.25),
-    ">": (v) => rate(v, 0.25),
-    ",": (v) => {
-      if (v.paused) seek(v, -1 / 30);
-    },
-    ".": (v) => {
-      if (v.paused) seek(v, 1 / 30);
-    }
-  };
-  var RETURNS = /* @__PURE__ */ new Set(["f", "F", "Escape"]);
-  var handleShortcut = (v, key, ctx) => {
-    let handled = true;
-    if (Object.prototype.hasOwnProperty.call(TABLE, key)) {
-      const r = TABLE[key](v, key, ctx);
-      if (RETURNS.has(key)) handled = r;
-    } else if (/^[0-9]$/.test(key) && isFinite(v.duration)) v.currentTime = Number(key) / 10 * v.duration;
-    else handled = false;
-    return handled;
-  };
-
   // src/content/keys.js
   var togglePlay = (v) => {
     if (v.paused) v.play().catch(() => {
@@ -1029,6 +1028,22 @@
           e.stopImmediatePropagation();
           S.claimed.add(key);
           return;
+        }
+        if (grown.size && !S.win && !S.overlay && key !== "Escape" && isShortcut(key)) {
+          const f = [...grown.keys()].pop();
+          let sent = false;
+          try {
+            f.contentWindow.postMessage({ xvk: "key", key }, "*");
+            sent = true;
+          } catch (_) {
+          }
+          if (sent) {
+            log("key", { key, target: "frame", handled: true });
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            S.claimed.add(key);
+            return;
+          }
         }
         const v = isF ? windowedVideo() || (S.cfg.e ? videoUnderPointer() : void 0) : targetVideo();
         if (isF && !v && !S.win) {
@@ -1051,7 +1066,7 @@
             }
           });
         }
-        if (!v && S.cfg.e && isF && S.mx >= 0) {
+        if (!v && S.cfg.e && FRAME_KEYS.has(key) && S.mx >= 0) {
           const f = frameUnderPointer();
           if (f && f.contentWindow) {
             try {

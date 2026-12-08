@@ -2,7 +2,7 @@
 import { nativePause } from './config.js';
 import { enterWindowed, leaveWindowed } from './windowed.js';
 import { closeMedia } from './media.js';
-import { mute, fade, setAudible, holdAudible, EXPAND_HOLD_MS } from './audio.js';
+import { mute, fade } from './audio.js';
 
 const seek = (v, d) => { v.currentTime = Math.min(v.duration || Infinity, Math.max(0, v.currentTime + d)); };
 const vol = (v, d) => fade(v, d);
@@ -15,8 +15,6 @@ const fullscreen = (v, key, ctx) => {
   // Start an unplayed video before expanding: some players (sotwe) re-render on a
   // surface click and yank the <video> back out of the windowed overlay.
   if (!ctx.win) {
-    setAudible(v); // X autoplays muted; expanding it means you want to hear it
-    holdAudible(v, true, EXPAND_HOLD_MS, true); // and X mutes it again once the player has remounted
     if (v.paused) v.play().catch(() => {});
   }
   return ctx.win ? leaveWindowed() : enterWindowed(v);
@@ -46,6 +44,10 @@ const TABLE = {
   '.': (v) => { if (v.paused) seek(v, 1 / 30); },
 };
 const RETURNS = new Set(['f', 'F', 'Escape']);
+
+// Keys the top page hands to an iframe whose video the pointer is over (focus stays out here).
+export const FRAME_KEYS = new Set(['f', 'F', 'm', 'M']);
+export const isShortcut = (key) => Object.prototype.hasOwnProperty.call(TABLE, key) || /^[0-9]$/.test(key);
 
 export const handleShortcut = (v, key, ctx) => {
   let handled = true;

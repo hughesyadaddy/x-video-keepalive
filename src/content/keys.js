@@ -8,7 +8,7 @@ import { closeMedia, openMedia, mediaUnderPointer } from './media.js';
 import { grown, frameUnderPointer } from './frames.js';
 import { videoUnderPointer, targetVideo } from './targeting.js';
 import { scheduleOffscreenCheck } from './offscreen.js';
-import { handleShortcut } from './shortcuts.js';
+import { handleShortcut, isShortcut, FRAME_KEYS } from './shortcuts.js';
 
 // Click on the picture toggles play/pause. Chrome's native player only starts from its
 // control bar; sites add click-to-play themselves and some (sotwe) re-render on the click,
@@ -37,6 +37,19 @@ export const installKeys = () => {
         S.claimed.add(key);
         return;
       }
+      // One of our iframes is expanded and keyboard focus stayed out here: every shortcut is about its video.
+      if (grown.size && !S.win && !S.overlay && key !== 'Escape' && isShortcut(key)) {
+        const f = [...grown.keys()].pop();
+        let sent = false;
+        try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); sent = true; } catch (_) {}
+        if (sent) {
+          log('key', { key, target: 'frame', handled: true });
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          S.claimed.add(key);
+          return;
+        }
+      }
       const v = isF ? windowedVideo() || (S.cfg.e ? videoUnderPointer() : undefined) : targetVideo();
       // No video under the pointer: F expands the image or GIF that is.
       if (isF && !v && !S.win) {
@@ -54,8 +67,8 @@ export const installKeys = () => {
         // an iframe of ours is expanded and keyboard focus is out here: tell it to leave
         grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} });
       }
-      if (!v && S.cfg.e && isF && S.mx >= 0) {
-        // F with the pointer over an iframe that does not have keyboard focus (a RedGifs embed in a
+      if (!v && S.cfg.e && FRAME_KEYS.has(key) && S.mx >= 0) {
+        // F or M with the pointer over an iframe that does not have keyboard focus (a RedGifs embed in a
         // Reddit post): hand the key to that frame. Feeds lay their own link over the embed, so the
         // iframe is usually not the top element; the biggest frame box holding the pointer wins.
         const f = frameUnderPointer();

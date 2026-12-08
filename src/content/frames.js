@@ -9,6 +9,7 @@ import { visibleFraction } from './geometry.js';
 import { MIN_VISIBLE, inFrame } from './config.js';
 import { S } from './state.js';
 import { onSoloMessage } from './solo.js';
+import { handleShortcut } from './shortcuts.js';
 
 // ---- videos inside iframes (RedGifs and other embeds) --------------------------------
 // This script runs in every frame. Windowed inside an iframe only fills the iframe, so the
@@ -63,10 +64,12 @@ export const installFrames = () => addEventListener('message', (e) => {
     }
   } else if (d.xvk === 'key' && e.source === window.parent && d.key === 'Escape') {
     if (S.win) leaveWindowed(); else if (S.overlay) closeMedia(); else grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key: 'Escape' }, '*'); } catch (_) {} });
-  } else if (d.xvk === 'key' && e.source === window.parent && (d.key === 'f' || d.key === 'F')) {
-    // The page laid its own link over this frame, so no pointer event ever reached us here:
-    // fall back to the video that is playing or focused inside the frame.
+  } else if (d.xvk === 'key' && e.source === window.parent && typeof d.key === 'string') {
+    // A key the top page forwarded because the pointer is over this frame or this frame is expanded.
+    // It runs the same shortcut table as a key typed here, so F unmutes on expand and M toggles mute
+    // exactly as on the page itself. The page laid its own link over this frame, so no pointer event
+    // reached us: fall back to the video that is windowed, focused or visible.
     const v = windowedVideo() || videoUnderPointer() || targetVideo() || allVideos().find((x) => visibleFraction(x) >= MIN_VISIBLE);
-    if (v) { if (isWindowed(v)) leaveWindowed(); else { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
+    if (v) { if (v.paused && (d.key === 'f' || d.key === 'F') && !isWindowed(v)) v.play().catch(() => {}); handleShortcut(v, d.key, { win: isWindowed(v) }); }
   }
 });
