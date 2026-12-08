@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Feed</title>
+<style>
+  :root{color-scheme:dark}
+  body{margin:0;background:#12141a;color:#e8eaf0;font:15px/1.5 -apple-system,'Helvetica Neue',Arial,sans-serif}
+  header{display:flex;align-items:center;gap:12px;padding:14px 28px;border-bottom:1px solid #232733;background:#171a21}
+  .brand{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#ff6b4a,#d81e6c)}
+  header b{font-weight:600;letter-spacing:.2px}
+  main{max-width:1180px;margin:0 auto;padding:26px 28px}
+  h1{font-size:19px;font-weight:600;margin:0 0 18px;color:#f2f4f9}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .card{background:#191d26;border:1px solid #232733;border-radius:14px;overflow:hidden}
+  .card p{margin:10px 14px 16px;color:#9aa3b5;font-size:13px}
+  video,img.thumb{width:100%;display:block;background:#000}
+  .wide{margin-top:22px}
+  .wide img.photo{width:100%;display:block;border-radius:14px}
+</style></head><body>
+<header><div class="brand"></div><b>Feed</b></header>
+<main>
+  <h1>Today</h1>
+  <div class="grid">
+    <div class="card"><video id="a" src="/clip.mp4" muted loop playsinline autoplay></video><p>Clip one</p></div>
+    <div class="card"><video id="b" src="/clip.mp4" muted loop playsinline autoplay></video><p>Clip two</p></div>
+    <div class="card"><video id="c" src="/clip.mp4" muted loop playsinline autoplay></video><p>Clip three</p></div>
+  </div>
+  <div class="wide card" style="padding:0"><img id="photo" class="photo" src="/pic.png" alt="photo"><p>Photo post</p></div>
+</main>
+</body></html>

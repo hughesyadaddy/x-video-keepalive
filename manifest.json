@@ -3,7 +3,7 @@
   "name": "X Video Keep Alive Full Screen",
   "short_name": "X Keep Alive",
   "version": "2.9.2",
-  "description": "Stops X pausing videos you started, adds keyboard shortcuts and a built-in full screen on every video, plus F on any big image or GIF. Pauses videos that scroll off screen and plays one video at a time.",
+  "description": "Stops X pausing your videos. Adds YouTube-style keys, windowed fullscreen on any video, and F on images and GIFs.",
   "minimum_chrome_version": "111",
   "icons": {
     "16": "icons/icon-16.png",
