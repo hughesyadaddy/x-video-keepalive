@@ -9,13 +9,8 @@ const path = require('path');
 const h = require('./harness');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const raw = fs.readFileSync(path.resolve(__dirname, '../content.js'), 'utf8');
-const MARK = 'const onX = /(^|\\.)(x|twitter)\\.com$/.test(location.hostname);';
-if (!raw.includes(MARK)) {
-  console.log('FAIL the onX line moved; update xguard.js before trusting a pass');
-  process.exit(1);
-}
-const src = raw.replace(MARK, 'const onX = true;');
+const raw = require('child_process').execFileSync('node',[path.resolve(__dirname,'../scripts/build.mjs'),'--force-x','--out',path.resolve(__dirname,'.build')]) && fs.readFileSync(path.resolve(__dirname, '.build/content.js'), 'utf8');
+const src = raw; // built with --force-x, so the X guard is on for the local page
 const exe = process.argv[2] || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 let fails = 0;
@@ -149,7 +144,7 @@ const lastLog = (page) => page.evaluate(() => (window.__xvkLog || []).filter((e)
   srv.close();
 
   // 10. The hostname regex itself, off the shipped file.
-  const line = /const onX = (\/.*\/)\.test\(location\.hostname\)/.exec(raw);
+  const line = /\|\| (\/.*\/)\.test\(location\.hostname\)/.exec(fs.readFileSync(path.resolve(__dirname, '../src/content/config.js'), 'utf8').split('\n').find((l) => l.startsWith('export const onX')));
   const re = line && eval(line[1]);
   const yes = ['x.com', 'www.x.com', 'mobile.twitter.com', 'twitter.com'];
   const no = ['notx.com', 'x.com.evil.com', 'xx.com', 'youtube.com', 'localhost'];

@@ -33,7 +33,12 @@ Everything the two extensions Lokeyframe replaces used to do, and where it lives
 
 ## Testing
 
-`cd test && npm install && node standalone.js "/path/to/Chrome"` loads `content.js` alone in a
+`content.js` and `bridge.js` at the repo root are built files: edit `src/content/*.js` (one module per job:
+input, keys, windowed fullscreen, media overlay, frames, the X guard), then `npm install && npm run build`.
+`npm run check` fails if the committed build is out of date. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+`npm test` (after `cd test && npm install`) runs every headless suite. `CHROME=/path/to/chrome npm test` picks
+the browser. `cd test && node standalone.js "/path/to/Chrome"` loads `content.js` alone in a
 headless Chrome over a local page with test videos and checks windowed fullscreen with trusted
 keyboard and mouse input. X itself needs a login, so the X-only behaviour is checked by hand;
 what was measured is in [FINDINGS.md](FINDINGS.md).

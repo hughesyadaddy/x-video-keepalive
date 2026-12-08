@@ -1,0 +1,14 @@
+{
+  "name": "lokeyframe",
+  "version": "2.9.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "test": "bash test/runall.sh"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

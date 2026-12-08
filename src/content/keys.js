@@ -1,0 +1,108 @@
+// Keyboard handling: the keydown capture handler, keypress/keyup swallow, and click-to-toggle-play.
+import { nativePause } from './config.js';
+import { S } from './state.js';
+import { log, tag } from './log.js';
+import { isTextField } from './input.js';
+import { windowedVideo, isWindowed } from './windowed.js';
+import { closeMedia, openMedia, mediaUnderPointer } from './media.js';
+import { grown, frameUnderPointer } from './frames.js';
+import { videoUnderPointer, targetVideo } from './targeting.js';
+import { scheduleOffscreenCheck } from './offscreen.js';
+import { handleShortcut } from './shortcuts.js';
+
+// Click on the picture toggles play/pause. Chrome's native player only starts from its
+// control bar; sites add click-to-play themselves and some (sotwe) re-render on the click,
+// which pulls a windowed <video> out of the overlay. A windowed video's click is claimed
+// here before the site sees it; an in-page click toggles only if nothing else reacted.
+const togglePlay = (v) => {
+  if (v.paused) v.play().catch(() => {});
+  else nativePause.call(v);
+};
+
+export const installKeys = () => {
+  // Keyboard shortcuts on every video. Ours run first and X's player never sees them.
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (!e.isTrusted || e.metaKey || e.ctrlKey || e.altKey || isTextField(e.target, e)) return;
+      if (document.fullscreenElement) return; // X's native fullscreen: leave the browser's keys alone
+      const key = e.key;
+      // F is about the video under the cursor and nothing else (or the windowed one, to
+      // leave); every other key falls back to the focused or playing video.
+      const isF = key === 'f' || key === 'F';
+      if (key === 'Escape' && S.overlay) { // an expanded image or GIF: Esc leaves, nothing else sees it
+        closeMedia();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        S.claimed.add(key);
+        return;
+      }
+      const v = isF ? windowedVideo() || (S.cfg.e ? videoUnderPointer() : undefined) : targetVideo();
+      // No video under the pointer: F expands the image or GIF that is.
+      if (isF && !v && !S.win) {
+        const done = S.overlay ? closeMedia() : S.cfg.e && openMedia(mediaUnderPointer());
+        if (done) {
+          log('key', { key, target: 'media', handled: true });
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          S.claimed.add(key);
+          return;
+        }
+      }
+      let handled = false;
+      if (key === 'Escape' && grown.size) {
+        // an iframe of ours is expanded and keyboard focus is out here: tell it to leave
+        grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} });
+      }
+      if (!v && S.cfg.e && isF && S.mx >= 0) {
+        // F with the pointer over an iframe that does not have keyboard focus (a RedGifs embed in a
+        // Reddit post): hand the key to that frame. Feeds lay their own link over the embed, so the
+        // iframe is usually not the top element; the biggest frame box holding the pointer wins.
+        const f = frameUnderPointer();
+        if (f && f.contentWindow) { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} }
+      }
+      if (v) {
+        const win = isWindowed(v);
+        handled = handleShortcut(v, key, { win });
+      }
+      log('key', { key, target: tag(e.target), active: tag(document.activeElement), pageFocused: document.hasFocus(), hasVideo: !!v, handled });
+      if (handled) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        S.claimed.add(key);
+      } else {
+        scheduleOffscreenCheck();
+      }
+    },
+    true
+  );
+  // Some players act on keypress/keyup instead of keydown; swallow those too for keys we took.
+  ['keypress', 'keyup'].forEach((t) =>
+    addEventListener(
+      t,
+      (e) => {
+        if (!S.claimed.has(e.key)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (t === 'keyup') S.claimed.delete(e.key);
+      },
+      true
+    )
+  );
+
+  addEventListener(
+    'click',
+    (e) => {
+      const v = e.composedPath ? e.composedPath()[0] : e.target; // through shadow roots
+      if (!e.isTrusted || !(v instanceof HTMLVideoElement) || !v.controls) return;
+      const r = v.getBoundingClientRect();
+      if (e.clientY > r.bottom - 48) return; // native control bar
+      const wasPaused = v.paused;
+      if (isWindowed(v)) e.stopImmediatePropagation();
+      setTimeout(() => {
+        if (v.isConnected && v.paused === wasPaused) togglePlay(v);
+      }, 150);
+    },
+    true
+  );
+};
