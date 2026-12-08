@@ -100,18 +100,24 @@ const shots = [
     }, s);
   }
 
-  // Manifest icons and the padded 128 store icon.
-  for (const n of [16, 32, 48, 128]) {
+  // Manifest icons (small sizes use the simplified mark) and the padded 128 store icon.
+  const icon = async (n, art, svg, out) => {
     const page = await browser.newPage();
     await page.setViewport({ width: n, height: n, deviceScaleFactor: 4 });
-    await page.setContent('<style>html,body{margin:0;background:transparent}img{display:block;width:' + n + 'px;height:' + n + 'px}</style><img src="' + url('logo-a.svg') + '">');
+    const pad = (n - art) / 2;
+    await page.setContent('<style>html,body{margin:0;background:transparent}img{position:absolute;left:' + pad + 'px;top:' + pad + 'px;width:' + art + 'px;height:' + art + 'px}</style><img src="' + url(svg) + '">');
     await sleep(250);
-    const png = path.join(OUT, 'icon-' + n + '.png');
+    const png = path.join(OUT, out);
     await page.screenshot({ path: png, omitBackground: true, clip: { x: 0, y: 0, width: n, height: n } });
     execFileSync('sips', ['-z', String(n), String(n), png, '--out', png], { stdio: 'ignore' });
-    console.log('wrote icon-' + n + '.png');
+    console.log('wrote', out);
     await page.close();
-  }
+  };
+  await icon(16, 16, 'logo-small.svg', 'icon-16.png');
+  await icon(32, 32, 'logo-small.svg', 'icon-32.png');
+  await icon(48, 48, 'logo-a.svg', 'icon-48.png');
+  await icon(128, 128, 'logo-a.svg', 'icon-128.png');
+  await icon(128, 96, 'logo-a.svg', 'store-icon-128.png');
 
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });

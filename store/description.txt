@@ -1,0 +1,53 @@
+You press play. X pauses your video. You press play again. Sound familiar?
+
+PlayFrame helps stop unwanted pauses on X and brings a more immersive, consistent viewing experience to web video. Expand what you're watching to fill your browser window, use familiar keyboard shortcuts, and stay in control of playback — without leaving the page.
+
+PRESS PLAY. STAY PLAYING.
+
+Tired of videos on X (Twitter) stopping seconds after you start them? PlayFrame's keep-alive protection filters unwanted pause requests from the site's player while you're actively watching.
+
+Your controls still work. Pause when you want. Scroll away when you're done. PlayFrame is designed to respect your choices, not force autoplay or repeat videos.
+
+FULLSCREEN WITHOUT LEAVING YOUR BROWSER
+
+Press F or click the corner control to expand a supported video into a clean, borderless viewing area that fills your browser window. Keep your browser environment available while removing distractions from the page.
+
+Press F or Esc to return to the original view, with your playback position and page scroll position preserved.
+
+FAMILIAR CONTROLS, WHEREVER YOU WATCH
+
+Stop relearning a different player every time you visit a new website. PlayFrame brings YouTube-style keyboard shortcuts to supported web players:
+
+• Space or K — Play / pause
+• J / L — Skip backward / forward 10 seconds
+• Left / Right — Seek 5 seconds
+• 0–9 — Jump to a percentage of the duration
+• Home / End — Jump to the beginning / end
+• Up / Down — Adjust volume
+• M — Mute / unmute
+• < / > — Adjust playback speed
+• Comma / period — Step frames while paused
+• F / Esc — Enter / exit windowed fullscreen
+
+SMARTER PLAYBACK. LESS CHAOS.
+
+• One video at a time: Starting a video yourself pauses other videos managed by the extension. Autoplay doesn't take priority over the video you chose.
+• Scroll-aware playback: Videos pause when you move sufficiently far past them, with an exception for YouTube's own mini-player behavior.
+• Embedded video support: Designed to work with accessible HTML5 video players, including supported iframe embeds and Reddit players.
+• Your preferences: Enable or disable PlayFrame by site, choose your fullscreen button's corner, and customize the viewing area's size and margins.
+
+PRIVATE BY DESIGN
+
+No account required. No analytics. No advertising. No extension-operated server.
+
+Playback processing happens locally in your browser. Your preferences are saved through Chrome's storage system and can sync with your Chrome profile. PlayFrame does not collect your browsing history or viewing activity.
+
+BUILT FOR THE WAY YOU WATCH
+
+Whether you're catching up on your feed, watching an embedded clip, or enjoying a longer video, PlayFrame makes playback feel more consistent and puts the controls back in your hands.
+
+Add PlayFrame to Chrome and take control of your next video.
+
+Compatibility: Designed for supported HTML5 web players. Site-specific restrictions and player changes can affect functionality. Keep-alive protection targets unwanted pause requests on X; it does not prevent buffering, network interruptions or every possible playback failure.
+
+Made by Lokey Labs. Independent software; not affiliated with or endorsed by X or YouTube.
