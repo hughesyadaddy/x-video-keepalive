@@ -6,7 +6,7 @@ import { roots } from './shadow.js';
 import { BOX_ID } from './config.js';
 import { log, tag } from './log.js';
 import { S } from './state.js';
-import { queueBtn, hideBtn } from './button.js';
+import { updateBtn, hideBtn } from './button.js';
 
 // F on an image (a GIF is an image), a picture element or a canvas fills the window the same
 // way a video does. The original stays untouched in the page; a copy is shown, so nothing

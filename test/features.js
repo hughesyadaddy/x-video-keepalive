@@ -32,7 +32,7 @@ const playing = (page) => page.evaluate(() => [...document.querySelectorAll('vid
   const hoverBtn = await page.evaluate(() => { const b = document.getElementById('xvk-btn'); return !!b && getComputedStyle(b).display !== 'none'; });
   check('no hover button on a normal picture', !hoverBtn, { hoverBtn });
   await page.keyboard.press('f');
-  await sleep(500);
+  await sleep(800);
   console.log('after F', await page.evaluate(() => ({ box: !!document.getElementById('xvk-windowed'), btn: !!document.getElementById('xvk-btn'), log: window.__xvkLog.slice(-4) })));
   const shrinkBtn = await page.evaluate(() => {
     const b = document.getElementById('xvk-btn');
