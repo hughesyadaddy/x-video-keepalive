@@ -19,3 +19,7 @@ dist/
 logo/
 scratch/
 test/.build/
+
+# Session cookies pulled from Chrome for the real-site probes (secrets, never commit)
+reddit-cookies.json
+*reddit-cookies*.json
