@@ -205,9 +205,23 @@
     } catch (_) {
     }
   };
+  var release = (el) => {
+    offTop(el);
+    try {
+      el.removeAttribute("popover");
+    } catch (_) {
+    }
+  };
   var seenTop = /* @__PURE__ */ new WeakSet();
   var installTopGuard = () => {
     setInterval(() => {
+      for (const f of grown.keys()) {
+        if (!f.isConnected) continue;
+        try {
+          if (!f.matches(":popover-open")) toTop(f);
+        } catch (_) {
+        }
+      }
       const b = S.win && S.win.box || S.overlay && S.overlay.box;
       if (!b || !b.isConnected) return;
       let fresh = false;
@@ -423,6 +437,7 @@
     if (!S.overlay) return false;
     const { box, scrolls } = S.overlay;
     S.overlay = null;
+    offTop(S.btn);
     offTop(box);
     box.remove();
     if (!S.win) document.documentElement.removeAttribute("data-xvk-windowed");
@@ -493,11 +508,12 @@
     for (const r of roots) if (r.host && r.host.isConnected) hits.push(...r.querySelectorAll("iframe"));
     return hits.find((f) => f.contentWindow === w);
   };
-  var GROW = [["position", "fixed"], ["inset", "0"], ["width", "100vw"], ["height", "100vh"], ["max-width", "none"], ["max-height", "none"], ["margin", "0"], ["border", "0"], ["z-index", "2147483647"], ["transform", "none"]];
+  var GROW = [["position", "fixed"], ["inset", "0"], ["width", "100vw"], ["height", "100vh"], ["max-width", "none"], ["max-height", "none"], ["margin", "0"], ["border", "0"], ["z-index", "2147483647"], ["transform", "none"], ["padding", "0"], ["overflow", "visible"]];
   var shrink = (f) => {
     if (!grown.has(f)) return;
     const st = grown.get(f);
     grown.delete(f);
+    release(f);
     if (st === null) f.removeAttribute("style");
     else f.setAttribute("style", st);
   };
@@ -528,6 +544,7 @@
       if (d.on) {
         if (!grown.has(f)) grown.set(f, f.getAttribute("style"));
         for (const [k, val] of GROW) f.style.setProperty(k, val, "important");
+        toTop(f);
         lockScroll();
         document.documentElement.setAttribute("data-xvk-windowed", "");
         tellParent(true);
@@ -699,7 +716,8 @@
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.isTrusted) return;
-      if (S.win) leaveWindowed();
+      if (S.overlay) closeMedia();
+      else if (S.win) leaveWindowed();
       else {
         const v = S.btnVideo;
         if (v && v.isConnected) {
@@ -720,9 +738,37 @@
     if (S.btn) S.btn.style.setProperty("display", "none", "important");
     S.btnVideo = null;
   };
+  var place = (btn, r) => {
+    const z = S.cfg.s, H = S.cfg.h, V = S.cfg.v;
+    const L = Math.max(r.left, 0), R = Math.min(r.right, innerWidth), T = Math.max(r.top, 0), B = Math.min(r.bottom, innerHeight);
+    const cx = (L + R) / 2 - z / 2 + H, cy = (T + B) / 2 - z / 2 - V;
+    const at = [[T + V, R - H - z], [T + V, L + H], [B - V - z, R - H - z], [B - V - z, L + H], [T + V, cx], [B - V - z, cx], [cy, R - H - z], [cy, L + H]][S.cfg.p] || [T + V, R - H - z];
+    btn.style.setProperty("width", z + "px", "important");
+    btn.style.setProperty("height", z + "px", "important");
+    btn.style.setProperty("top", at[0] + "px", "important");
+    btn.style.setProperty("left", at[1] + "px", "important");
+    btn.style.setProperty("display", "flex", "important");
+  };
+  var showShrinkOnMedia = () => {
+    if (!S.cfg.e) return hideBtn();
+    if (!S.btn) S.btn = makeBtn();
+    const btn = S.btn;
+    const home = S.overlay.box;
+    if (btn.parentNode !== home || home.lastChild !== btn) {
+      offTop(btn);
+      home.appendChild(btn);
+    }
+    S.btnVideo = null;
+    btn._path.setAttribute("d", SHRINK);
+    btn.setAttribute("aria-label", "Leave expanded view");
+    btn.title = "Leave expanded view (F or Esc)";
+    place(btn, { top: 0, right: innerWidth, left: 0, bottom: innerHeight });
+    toTop(btn);
+  };
   var updateBtn = () => {
     btnRaf = 0;
     if (!document.documentElement || document.fullscreenElement || !S.cfg.e) return hideBtn();
+    if (S.overlay && !S.win) return showShrinkOnMedia();
     const v = windowedVideo() || videoUnderPointer();
     const r = v && (isWindowed(v) ? { top: 0, right: innerWidth, left: 0, width: innerWidth, height: innerHeight } : boxOf(v));
     if (!v || r.width < 200 || r.height < 110 || r.bottom < 0 || r.top > innerHeight) return hideBtn();

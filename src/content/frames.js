@@ -1,5 +1,6 @@
 // Iframe windowed fullscreen: tell the parent, grow/shrink iframes, handle xvk frame/key messages.
 import { lockScroll } from './scroll.js';
+import { toTop, release } from './toplayer.js';
 import { leaveWindowed, enterWindowed, isWindowed, windowedVideo } from './windowed.js';
 import { closeMedia } from './media.js';
 import { videoUnderPointer, targetVideo } from './targeting.js';
@@ -19,8 +20,8 @@ export const iframeOf = (w) => {
   for (const r of roots) if (r.host && r.host.isConnected) hits.push(...r.querySelectorAll('iframe'));
   return hits.find((f) => f.contentWindow === w);
 };
-const GROW = [['position', 'fixed'], ['inset', '0'], ['width', '100vw'], ['height', '100vh'], ['max-width', 'none'], ['max-height', 'none'], ['margin', '0'], ['border', '0'], ['z-index', '2147483647'], ['transform', 'none']];
-export const shrink = (f) => { if (!grown.has(f)) return; const st = grown.get(f); grown.delete(f); if (st === null) f.removeAttribute('style'); else f.setAttribute('style', st); };
+const GROW = [['position', 'fixed'], ['inset', '0'], ['width', '100vw'], ['height', '100vh'], ['max-width', 'none'], ['max-height', 'none'], ['margin', '0'], ['border', '0'], ['z-index', '2147483647'], ['transform', 'none'], ['padding', '0'], ['overflow', 'visible']];
+export const shrink = (f) => { if (!grown.has(f)) return; const st = grown.get(f); grown.delete(f); release(f); if (st === null) f.removeAttribute('style'); else f.setAttribute('style', st); };
 // The iframe under the pointer, whether or not something is laid over it.
 export const frameUnderPointer = () => {
   if (S.mx < 0) return undefined;
@@ -48,6 +49,9 @@ export const installFrames = () => addEventListener('message', (e) => {
     if (d.on) {
       if (!grown.has(f)) grown.set(f, f.getAttribute('style'));
       for (const [k, val] of GROW) f.style.setProperty(k, val, 'important');
+      // Reddit's sidebar, recent-posts card and toasts sit in the top layer or above any z-index we can
+      // set, so the stretched frame joins the top layer too, exactly like our own windowed box.
+      toTop(f);
       lockScroll();
       document.documentElement.setAttribute('data-xvk-windowed', '');
       tellParent(true);

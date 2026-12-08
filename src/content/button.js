@@ -4,6 +4,7 @@ import { windowedVideo, isWindowed, enterWindowed, leaveWindowed } from './windo
 import { videoUnderPointer } from './targeting.js';
 import { boxOf } from './geometry.js';
 import { toTop, offTop } from './toplayer.js';
+import { closeMedia } from './media.js';
 
 // ---- expand button -------------------------------------------------------
 // A small button in the top-right corner of the video under the pointer (and of the screen
@@ -38,7 +39,8 @@ const makeBtn = () => {
     e.preventDefault();
     e.stopImmediatePropagation();
     if (!e.isTrusted) return;
-    if (S.win) leaveWindowed();
+    if (S.overlay) closeMedia();
+    else if (S.win) leaveWindowed();
     else { const v = S.btnVideo; if (v && v.isConnected) { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
     hideBtn();
     updateBtn();
@@ -49,9 +51,39 @@ let btnRaf = 0;
 const EXPAND = 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5';
 const SHRINK = 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5';
 export const hideBtn = () => { if (S.btn) S.btn.style.setProperty('display', 'none', 'important'); S.btnVideo = null; };
+// Put the button on an expanded image or GIF. It lives inside the overlay box, in the top layer.
+const place = (btn, r) => {
+  // Corner, size and margins as in the old extension: 0 top right, 1 top left, 2 bottom right,
+  // 3 bottom left, 4 top center, 5 bottom center, 6 right middle, 7 left middle.
+  const z = S.cfg.s, H = S.cfg.h, V = S.cfg.v;
+  const L = Math.max(r.left, 0), R = Math.min(r.right, innerWidth), T = Math.max(r.top, 0), B = Math.min(r.bottom, innerHeight);
+  const cx = (L + R) / 2 - z / 2 + H, cy = (T + B) / 2 - z / 2 - V;
+  const at = [[T + V, R - H - z], [T + V, L + H], [B - V - z, R - H - z], [B - V - z, L + H], [T + V, cx], [B - V - z, cx], [cy, R - H - z], [cy, L + H]][S.cfg.p] || [T + V, R - H - z];
+  btn.style.setProperty('width', z + 'px', 'important');
+  btn.style.setProperty('height', z + 'px', 'important');
+  btn.style.setProperty('top', at[0] + 'px', 'important');
+  btn.style.setProperty('left', at[1] + 'px', 'important');
+  btn.style.setProperty('display', 'flex', 'important');
+};
+const showShrinkOnMedia = () => {
+  if (!S.cfg.e) return hideBtn();
+  if (!S.btn) S.btn = makeBtn();
+  const btn = S.btn;
+  const home = S.overlay.box;
+  if (btn.parentNode !== home || home.lastChild !== btn) { offTop(btn); home.appendChild(btn); }
+  S.btnVideo = null;
+  btn._path.setAttribute('d', SHRINK);
+  btn.setAttribute('aria-label', 'Leave expanded view');
+  btn.title = 'Leave expanded view (F or Esc)';
+  place(btn, { top: 0, right: innerWidth, left: 0, bottom: innerHeight });
+  toTop(btn);
+};
 export const updateBtn = () => {
   btnRaf = 0;
   if (!document.documentElement || document.fullscreenElement || !S.cfg.e) return hideBtn();
+  // An expanded image or GIF gets the same shrink icon a windowed video has. A normal picture
+  // never gets a hover button; F is its only way in.
+  if (S.overlay && !S.win) return showShrinkOnMedia();
   const v = windowedVideo() || videoUnderPointer();
   const r = v && (isWindowed(v) ? { top: 0, right: innerWidth, left: 0, width: innerWidth, height: innerHeight } : boxOf(v));
   if (!v || r.width < 200 || r.height < 110 || r.bottom < 0 || r.top > innerHeight) return hideBtn();

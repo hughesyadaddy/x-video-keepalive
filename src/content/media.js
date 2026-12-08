@@ -85,6 +85,7 @@ export const closeMedia = () => {
   if (!S.overlay) return false;
   const { box, scrolls } = S.overlay;
   S.overlay = null;
+  offTop(S.btn);
   offTop(box);
   box.remove();
   if (!S.win) document.documentElement.removeAttribute('data-xvk-windowed');
