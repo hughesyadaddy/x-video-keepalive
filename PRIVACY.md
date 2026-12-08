@@ -1,9 +1,12 @@
-# Lokeyframe privacy policy
+# X Video Keep Alive Full Screen privacy policy
 
-Lokeyframe does not collect, store, transmit or share any data. It has no server, no
-analytics, no accounts and no network requests of its own. It requests no browser
-permissions. The only thing it does is run one script in the pages you visit, in your
-browser, to control the video elements already on the page. Nothing it sees leaves your
-computer.
+X Video Keep Alive Full Screen does not collect, store, transmit or share any data. It has no
+server and makes no network requests of its own.
 
-Questions: open an issue at https://github.com/hughesyadaddy/x-video-keepalive/issues
+The only thing it saves is your own settings in Chrome's extension storage on your computer:
+whether the extension is on, the per-site switches, and the corner, size and side margins of the
+full-screen button. Chrome syncs extension storage if you have Chrome sync on; that is Chrome's
+feature, not ours.
+
+Nothing about what you watch, where you go or what you type is read, kept or sent anywhere. The
+extension has no analytics, no tracking, no ads and no remote code.

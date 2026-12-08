@@ -1,6 +1,6 @@
 # Feature parity with the two old extensions
 
-Lokeyframe replaces both extensions Alex ran side by side: the custom **X Video Keepalive**
+X Video Keep Alive Full Screen replaces both extensions Alex ran side by side: the custom **X Video Keepalive**
 (v1.7.7–1.7.8) and **Windowed Fullscreen for Videos** (2.0.0). Nothing from either is left out;
 the table says where each behaviour lives now and what checks it.
 
@@ -47,7 +47,7 @@ origin through request interception so the hostname rule is exercised, not stubb
 | Enable/disable per site, with longest-matching-URL rule | same storage keys (`defaultSettings`, `urlSettings`), so old settings carry over | `settings.js`, `rules.js` 4 |
 | Popup switch for the current site | same, plus an Options button | `settings.js` |
 | Recalculate button positions on scroll and resize | same, per animation frame | `rules.js` 3 |
-| `f` toggles windowed fullscreen | same (already in Lokeyframe, and no second extension needed) | `standalone.js` |
+| `f` toggles windowed fullscreen | same (already in this extension, and no second extension needed) | `standalone.js` |
 
 ## Differences, on purpose
 

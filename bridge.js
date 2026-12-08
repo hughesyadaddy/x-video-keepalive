@@ -1,4 +1,4 @@
-// Lokeyframe settings bridge (isolated world). The main script cannot reach chrome.storage,
+// X Video Keep Alive Full Screen settings bridge (isolated world). The main script cannot reach chrome.storage,
 // so this reads the settings and hands them over as a page event. Same settings as the old
 // "Windowed Fullscreen for Videos": on/off per site, button corner, size and margins.
 (() => {

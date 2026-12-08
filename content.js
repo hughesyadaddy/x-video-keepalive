@@ -1,4 +1,4 @@
-// Lokeyframe, by Lokey Labs
+// X Video Keep Alive Full Screen, by Lokey Labs
 //
 // Keeps the video you started playing, adds YouTube-style keys and a built-in windowed
 // fullscreen (F) on every site.
@@ -166,9 +166,16 @@
     if (document.getElementById('xvk-style')) return;
     const st = document.createElement('style');
     st.id = 'xvk-style';
-    st.textContent = 'html[data-xvk-windowed],html[data-xvk-windowed] body{overflow:hidden!important;scrollbar-width:none!important}html[data-xvk-windowed]::-webkit-scrollbar,html[data-xvk-windowed] body::-webkit-scrollbar{display:none!important}';
+    // Never `overflow:hidden`: on html/body it resets the scroll position to 0 (X scrolls the page
+    // from <body>, and X then lost your place on leaving). Hiding the scrollbar and swallowing
+    // wheel/touch scrolling keeps the page exactly where it was.
+    st.textContent = 'html[data-xvk-windowed],html[data-xvk-windowed] body{scrollbar-width:none!important;overscroll-behavior:none!important}html[data-xvk-windowed]::-webkit-scrollbar,html[data-xvk-windowed] body::-webkit-scrollbar{display:none!important}';
     (document.head || document.documentElement).appendChild(st);
   };
+  // The page behind a windowed video must not move: swallow wheel and touch scrolling outside
+  // the video's own controls while windowed.
+  const noScroll = (e) => { if (win && e.cancelable) e.preventDefault(); };
+  ['wheel', 'touchmove'].forEach((t) => addEventListener(t, noScroll, { capture: true, passive: false }));
   // ---- top layer -----------------------------------------------------------
   // A modal <dialog>, a site popover or anything else the page puts in the top layer paints
   // above every z-index, however large. The top layer is the only place above it, so our box
@@ -183,6 +190,26 @@
     onTop.delete(el);
     try { if (el.matches(':popover-open')) el.hidePopover(); } catch (_) {}
   };
+  // Locking page scroll and moving the video out of the page can reset the scroll position
+  // (X scrolls <body>, not the document). Remember the window, the root, body and every
+  // scrolled ancestor of the video on entering, and put them back exactly on leaving.
+  const saveScroll = (v) => {
+    const list = [[window, scrollX, scrollY]];
+    const de = document.documentElement;
+    for (const el of [de, document.body]) if (el) list.push([el, el.scrollLeft, el.scrollTop]);
+    for (let n = upOne(v); n; n = upOne(n)) if (n.scrollTop || n.scrollLeft) list.push([n, n.scrollLeft, n.scrollTop]);
+    return list;
+  };
+  const restoreScroll = (list) => {
+    const put = () => {
+      for (const [el, x, y] of list) {
+        if (el === window) { if (scrollX !== x || scrollY !== y) scrollTo(x, y); }
+        else if (el.isConnected && (el.scrollLeft !== x || el.scrollTop !== y)) { el.scrollLeft = x; el.scrollTop = y; }
+      }
+    };
+    put();
+    requestAnimationFrame(() => { put(); setTimeout(put, 120); });
+  };
   const enterWindowed = (v) => {
     if (win || !v.parentNode || !document.body) return false;
     lockScroll();
@@ -192,8 +219,9 @@
       // popover UA styles would otherwise shrink it to its content
       'width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;box-sizing:border-box!important;';
     const holder = document.createComment('xvk');
+    const scrolls = saveScroll(v);
     v.parentNode.insertBefore(holder, v);
-    win = { video: v, box, holder, style: v.getAttribute('style'), controls: v.controls, wasPlaying: !v.paused && !v.ended };
+    win = { video: v, box, holder, scrolls, style: v.getAttribute('style'), controls: v.controls, wasPlaying: !v.paused && !v.ended };
     extAt = performance.now();
     // On <html>, not <body>: a transform/filter/contain on body would make `fixed` relative to it.
     // A modal <dialog> makes everything outside it inert (no clicks, no keys), so a video that
@@ -215,7 +243,7 @@
   };
   const leaveWindowed = () => {
     if (!win) return false;
-    const { video: v, box, holder, style, controls, wasPlaying } = win;
+    const { video: v, box, holder, style, controls, wasPlaying, scrolls } = win;
     win = null;
     styleWatch.disconnect();
     boxWatch.disconnect();
@@ -228,6 +256,7 @@
     if (style === null) v.removeAttribute('style'); else v.setAttribute('style', style);
     v.controls = controls;
     document.documentElement.removeAttribute('data-xvk-windowed');
+    restoreScroll(scrolls);
     if (wasPlaying && v.paused && v.isConnected) v.play().catch(() => {});
     log('leave', {});
     tellParent(false);
