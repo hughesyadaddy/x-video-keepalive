@@ -135,7 +135,7 @@
         if (!grown.size) { if (!win) document.documentElement.removeAttribute('data-xvk-windowed'); tellParent(false); }
       }
     } else if (d.xvk === 'key' && e.source === window.parent && d.key === 'Escape') {
-      if (win) leaveWindowed(); else grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key: 'Escape' }, '*'); } catch (_) {} });
+      if (win) leaveWindowed(); else if (overlay) closeMedia(); else grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key: 'Escape' }, '*'); } catch (_) {} });
     } else if (d.xvk === 'key' && e.source === window.parent && (d.key === 'f' || d.key === 'F')) {
       const v = windowedVideo() || videoUnderPointer();
       if (v) { if (isWindowed(v)) leaveWindowed(); else { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
@@ -323,6 +323,157 @@
   document.addEventListener('play', onPlay, true);
   playHooks.push(onPlay);
 
+  // ---- one video at a time, and nothing playing off screen -------------------
+  // Both rules are enforced on the video elements themselves (plus a slow sweep), not only on
+  // the single document listener: a video inside a shadow root, or one the page re-mounts, can
+  // otherwise slip past and leave two videos playing or one playing out of sight.
+  const watched = new Set(); // every video we have seen, pruned when it leaves the page
+  const playedAt = new WeakMap();
+  const isPlaying = (v) => !v.paused && !v.ended;
+  const known = () => {
+    for (const v of watched) if (!v.isConnected) watched.delete(v);
+    return [...watched];
+  };
+  // The keeper is the windowed video, else the one played most recently.
+  const keeper = () => {
+    const vs = known().filter(isPlaying);
+    if (!vs.length) return undefined;
+    const w = windowedVideo();
+    if (w && vs.includes(w)) return w;
+    return vs.reduce((a, b) => ((playedAt.get(b) || 0) >= (playedAt.get(a) || 0) ? b : a));
+  };
+  const soloSweep = () => {
+    if (document.visibilityState !== 'visible') return;
+    const k = keeper();
+    if (!k) return;
+    for (const v of known()) {
+      if (v === k || !isPlaying(v) || isWindowed(v)) continue;
+      log('solo', { paused: tag(v), ct: +v.currentTime.toFixed(1), how: 'sweep' });
+      nativePause.call(v);
+    }
+  };
+  const pauseIfOffscreen = (v, f) => {
+    if (onYouTube || document.visibilityState !== 'visible') return;
+    if (!isPlaying(v) || isWindowed(v) || settling(v)) return;
+    if (f >= KEEP_VISIBLE) return;
+    log('offscreen', { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1), how: 'io' });
+    nativePause.call(v);
+  };
+  const io = 'IntersectionObserver' in window
+    ? new IntersectionObserver((entries) => {
+        for (const en of entries) {
+          const v = en.target;
+          if (!isPlaying(v)) continue;
+          pauseIfOffscreen(v, Math.min(en.intersectionRatio, visibleFraction(v)));
+        }
+      }, { threshold: [0, 0.05, 0.2, 0.5, 0.79, 1] })
+    : null;
+  // Every video the page has: observed for the off-screen rule and watched for `playing`, so a
+  // play fires the one-at-a-time rule even when the document listener cannot see it.
+  // Cheap by design: the page's own <video> elements plus the shadow roots we already track.
+  // Walking the whole document for shadow hosts (allVideos) is only done when the page changes.
+  const watchVideos = (deep) => {
+    const list = [...document.querySelectorAll('video')];
+    for (const r of roots) if (r.host && r.host.isConnected) list.push(...r.querySelectorAll('video'));
+    if (deep) { try { scanRoots(document); } catch (_) {} }
+    for (const v of list) {
+      if (watched.has(v)) continue;
+      watched.add(v);
+      try { io && io.observe(v); } catch (_) {}
+      v.addEventListener('playing', () => { playedAt.set(v, performance.now()); onPlay({ target: v }); }, true);
+    }
+  };
+  watchVideos(true);
+  let lastScan = 0;
+  new MutationObserver(() => {
+    watchVideos(false);
+    if (performance.now() - lastScan < 1500) return;
+    lastScan = performance.now();
+    watchVideos(true);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(() => watchVideos(false), 1500);
+  setInterval(soloSweep, 700);
+
+  // ---- windowed full screen for any media, images and GIFs included ----------
+  // F on an image (a GIF is an image), a picture element or a canvas fills the window the same
+  // way a video does. The original stays untouched in the page; a copy is shown, so nothing
+  // re-lays-out and leaving puts the page back exactly where it was.
+  let overlay = null; // { el, box, scrolls }
+  // Only real pictures: big on screen and in pixels, not a round or square avatar, not an icon,
+  // emoji, logo or sprite. Anything small stays untouched so F never hijacks a profile picture.
+  const MIN_W = 240, MIN_H = 160, MIN_NATURAL = 300;
+  const expandable = (el) => {
+    if (!el || !el.isConnected || !el.getBoundingClientRect) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < MIN_W || r.height < MIN_H) return false;
+    const ratio = r.width / r.height;
+    if (ratio > 6 || ratio < 1 / 6) return false; // banners, dividers, sprite strips
+    const img = el.tagName === 'IMG' ? el : el.tagName === 'PICTURE' ? el.querySelector('img') : null;
+    if (el.tagName === 'CANVAS') return true;
+    if (!img || !(img.currentSrc || img.src)) return false;
+    if (!img.complete || !img.naturalWidth) return false;
+    if (Math.max(img.naturalWidth, img.naturalHeight) < MIN_NATURAL) return false; // tiny source blown up
+    if (/\.svg(\?|$)/i.test(img.currentSrc || img.src) || /^data:image\/svg/.test(img.currentSrc || img.src)) return false;
+    const hint = [img.alt, img.className && String(img.className), img.id, img.getAttribute('data-testid'), img.getAttribute('role'), img.closest('[data-testid]') && img.closest('[data-testid]').getAttribute('data-testid')].join(' ').toLowerCase();
+    if (/avatar|profile|emoji|favicon|\bicon\b|logo|badge|thumb-?small|userpic/.test(hint)) return false;
+    const rad = parseFloat(getComputedStyle(img).borderTopLeftRadius) || 0;
+    if (rad >= Math.min(r.width, r.height) / 2 - 1 && Math.abs(ratio - 1) < 0.2) return false; // circle
+    return true;
+  };
+  const mediaUnderPointer = () => {
+    if (mx < 0) return undefined;
+    const stack = document.elementsFromPoint(mx, my);
+    for (const el of stack) {
+      if (el.tagName === 'VIDEO') return undefined; // the video path handles that one
+      const m = el.closest ? el.closest('img,picture,canvas') : null;
+      if (m && expandable(m)) return m;
+    }
+    return undefined;
+  };
+  const openMedia = (el) => {
+    if (win || overlay || !el || !document.documentElement) return false;
+    if (el.tagName === 'VIDEO') return enterWindowed(el);
+    const box = document.createElement('div');
+    box.id = BOX_ID;
+    box.style.cssText = 'position:fixed!important;inset:0!important;z-index:2147483647!important;background:#000!important;display:flex!important;align-items:center!important;justify-content:center!important;margin:0!important;padding:0!important;border:0!important;transform:none!important;width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;box-sizing:border-box!important;';
+    let node;
+    try { node = el.tagName === 'CANVAS' ? null : el.cloneNode(true); } catch (_) { node = null; }
+    if (!node) return false;
+    if (node.tagName === 'IMG') {
+      // Same pixels, sized by the window; an <img> in a <picture> keeps its source.
+      node.removeAttribute('width');
+      node.removeAttribute('height');
+      if (el.currentSrc) node.src = el.currentSrc;
+    }
+    node.style.cssText = 'display:block!important;margin:auto!important;max-width:100vw!important;max-height:100vh!important;width:auto!important;height:auto!important;object-fit:contain!important;position:static!important;transform:none!important;inset:auto!important;';
+    box.appendChild(node);
+    overlay = { el, box, scrolls: saveScroll(el) };
+    lockScroll();
+    document.documentElement.setAttribute('data-xvk-windowed', 'media');
+    document.documentElement.appendChild(box);
+    toTop(box);
+    log('media-enter', { tag: tag(el) });
+    return true;
+  };
+  const closeMedia = () => {
+    if (!overlay) return false;
+    const { box, scrolls } = overlay;
+    overlay = null;
+    offTop(box);
+    box.remove();
+    if (!win) document.documentElement.removeAttribute('data-xvk-windowed');
+    restoreScroll(scrolls);
+    log('media-leave', {});
+    return true;
+  };
+  // A page element that opens its own top-layer popover after us would paint over the box, so
+  // ours goes back on top while it is open.
+  setInterval(() => {
+    const b = (win && win.box) || (overlay && overlay.box);
+    if (!b || !b.isConnected) return;
+    try { if (!b.matches(':popover-open')) toTop(b); } catch (_) {}
+  }, 400);
+
   // How much of the video can actually be seen: clipped by the viewport and by every
   // ancestor that clips overflow. X's media viewer slides its videos sideways inside a
   // clipped box (no scroll event, no vertical movement), so one axis is not enough.
@@ -494,7 +645,19 @@
       const key = e.key;
       // F is about the video under the cursor and nothing else (or the windowed one, to
       // leave); every other key falls back to the focused or playing video.
-      const v = key === 'f' || key === 'F' ? windowedVideo() || (cfg.e ? videoUnderPointer() : undefined) : targetVideo();
+      const isF = key === 'f' || key === 'F';
+      const v = isF ? windowedVideo() || (cfg.e ? videoUnderPointer() : undefined) : targetVideo();
+      // No video under the pointer: F expands the image or GIF that is.
+      if (isF && !v && !win) {
+        const done = overlay ? closeMedia() : cfg.e && openMedia(mediaUnderPointer());
+        if (done) {
+          log('key', { key, target: 'media', handled: true });
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          claimed.add(key);
+          return;
+        }
+      }
       let handled = false;
       if (key === 'Escape' && grown.size) {
         // an iframe of ours is expanded and keyboard focus is out here: tell it to leave
@@ -522,7 +685,7 @@
             }
             handled = win ? leaveWindowed() : enterWindowed(v);
             break;
-          case 'Escape': handled = win && leaveWindowed(); break;
+          case 'Escape': handled = win ? leaveWindowed() : closeMedia(); break;
           case ' ': case 'k': case 'K': if (v.paused) v.play().catch(() => {}); else nativePause.call(v); break;
           case 'j': case 'J': seek(-10); break;
           case 'l': case 'L': seek(10); break;
