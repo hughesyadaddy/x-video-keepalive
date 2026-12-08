@@ -1,0 +1,54 @@
+// What the user hears: M's toggle and the brief hold that stops a site from re-muting.
+// Players mute either with muted=true or with a volume of 0, and X re-asserts its own muted
+// state right after a key press and again once an expanded player has remounted. The choice the
+// user made last is held for a moment: the next press replaces the target and the window keeps
+// running, so M pressed just after F is still enforced through X's remount.
+const HOLD_MS = 350; // after M: beats the re-mute that follows the key press
+export const EXPAND_HOLD_MS = 1200; // after F: X remounts the player and mutes the new one
+const volOf = (v) => Number(v.dataset.xvkVol) || (v.volume > 0 ? v.volume : 1);
+export const stopHold = (v) => {
+  const h = v.xvkHold;
+  if (!h) return;
+  clearInterval(h.timer);
+  v.removeEventListener('volumechange', h.fix);
+  v.xvkHold = null;
+};
+export const setAudible = (v) => {
+  if (!(v.volume > 0)) v.volume = volOf(v);
+  v.muted = false;
+};
+export const holdAudible = (v, audible, ms, watchVol = false) => {
+  const want = { muted: !audible, vol: volOf(v), watchVol };
+  const until = Date.now() + ms;
+  if (v.xvkHold) {
+    v.xvkHold.want = want;
+    if (until > v.xvkHold.until) v.xvkHold.until = until;
+    v.xvkHold.fix();
+    return;
+  }
+  const h = (v.xvkHold = { want, until });
+  // Re-apply the moment the site flips it (volumechange), with a timer as the backstop.
+  h.fix = () => {
+    if (Date.now() > h.until || !v.isConnected) { stopHold(v); return; }
+    if (v.muted !== h.want.muted) v.muted = h.want.muted;
+    // Volume is only re-asserted where it is ours to assert (the expand, where we restored it):
+    // a mute the site or the user makes with volume 0 stays theirs.
+    if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
+  };
+  h.timer = setInterval(h.fix, 40);
+  v.addEventListener('volumechange', h.fix);
+};
+// M toggles what the user hears, from the state he can hear now (silent means make it audible),
+// and the result is held briefly so a site cannot undo it.
+export const mute = (v) => {
+  const audible = !v.muted && v.volume > 0;
+  if (audible) { v.dataset.xvkVol = String(v.volume); v.muted = true; }
+  else setAudible(v);
+  holdAudible(v, !audible, HOLD_MS);
+};
+// The user fading with the arrow keys takes over from any hold.
+export const fade = (v, d) => {
+  stopHold(v);
+  v.volume = Math.min(1, Math.max(0, v.volume + d));
+  v.muted = v.volume === 0;
+};

@@ -891,21 +891,68 @@
     );
   };
 
+  // src/content/audio.js
+  var HOLD_MS = 350;
+  var EXPAND_HOLD_MS = 1200;
+  var volOf = (v) => Number(v.dataset.xvkVol) || (v.volume > 0 ? v.volume : 1);
+  var stopHold = (v) => {
+    const h = v.xvkHold;
+    if (!h) return;
+    clearInterval(h.timer);
+    v.removeEventListener("volumechange", h.fix);
+    v.xvkHold = null;
+  };
+  var setAudible = (v) => {
+    if (!(v.volume > 0)) v.volume = volOf(v);
+    v.muted = false;
+  };
+  var holdAudible = (v, audible, ms, watchVol = false) => {
+    const want = { muted: !audible, vol: volOf(v), watchVol };
+    const until = Date.now() + ms;
+    if (v.xvkHold) {
+      v.xvkHold.want = want;
+      if (until > v.xvkHold.until) v.xvkHold.until = until;
+      v.xvkHold.fix();
+      return;
+    }
+    const h = v.xvkHold = { want, until };
+    h.fix = () => {
+      if (Date.now() > h.until || !v.isConnected) {
+        stopHold(v);
+        return;
+      }
+      if (v.muted !== h.want.muted) v.muted = h.want.muted;
+      if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
+    };
+    h.timer = setInterval(h.fix, 40);
+    v.addEventListener("volumechange", h.fix);
+  };
+  var mute = (v) => {
+    const audible = !v.muted && v.volume > 0;
+    if (audible) {
+      v.dataset.xvkVol = String(v.volume);
+      v.muted = true;
+    } else setAudible(v);
+    holdAudible(v, !audible, HOLD_MS);
+  };
+  var fade = (v, d) => {
+    stopHold(v);
+    v.volume = Math.min(1, Math.max(0, v.volume + d));
+    v.muted = v.volume === 0;
+  };
+
   // src/content/shortcuts.js
   var seek = (v, d) => {
     v.currentTime = Math.min(v.duration || Infinity, Math.max(0, v.currentTime + d));
   };
-  var vol = (v, d) => {
-    v.volume = Math.min(1, Math.max(0, v.volume + d));
-    v.muted = v.volume === 0;
-  };
+  var vol = (v, d) => fade(v, d);
   var rate = (v, d) => {
     v.playbackRate = Math.min(2, Math.max(0.25, Math.round((v.playbackRate + d) * 4) / 4));
   };
   var fullscreen = (v, key, ctx) => {
     if (!ctx.win) {
-      v.muted = false;
-      if (v.volume === 0) v.volume = 1;
+      setAudible(v);
+      holdAudible(v, true, EXPAND_HOLD_MS, true);
       if (v.paused) v.play().catch(() => {
       });
     }
@@ -919,33 +966,6 @@
   };
   var back10 = (v) => seek(v, -10);
   var fwd10 = (v) => seek(v, 10);
-  var stopHold = (v) => {
-    if (v.xvkHold) {
-      clearInterval(v.xvkHold);
-      v.xvkHold = null;
-    }
-  };
-  var mute = (v) => {
-    stopHold(v);
-    const audible = !v.muted && v.volume > 0;
-    if (audible) {
-      v.dataset.xvkVol = String(v.volume);
-      v.muted = true;
-      return;
-    }
-    const want = Number(v.dataset.xvkVol) || 1;
-    v.muted = false;
-    if (!(v.volume > 0)) v.volume = want;
-    const until = Date.now() + 350;
-    v.xvkHold = setInterval(() => {
-      if (Date.now() > until) {
-        stopHold(v);
-        return;
-      }
-      if (v.muted) v.muted = false;
-      if (!(v.volume > 0)) v.volume = want;
-    }, 40);
-  };
   var TABLE = {
     f: fullscreen,
     F: fullscreen,

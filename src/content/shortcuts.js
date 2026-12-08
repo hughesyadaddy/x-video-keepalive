@@ -2,9 +2,10 @@
 import { nativePause } from './config.js';
 import { enterWindowed, leaveWindowed } from './windowed.js';
 import { closeMedia } from './media.js';
+import { mute, fade, setAudible, holdAudible, EXPAND_HOLD_MS } from './audio.js';
 
 const seek = (v, d) => { v.currentTime = Math.min(v.duration || Infinity, Math.max(0, v.currentTime + d)); };
-const vol = (v, d) => { v.volume = Math.min(1, Math.max(0, v.volume + d)); v.muted = v.volume === 0; };
+const vol = (v, d) => fade(v, d);
 const rate = (v, d) => { v.playbackRate = Math.min(2, Math.max(0.25, Math.round((v.playbackRate + d) * 4) / 4)); };
 
 // Each entry gets (v, key, ctx); ctx.win is whether v is the windowed video.
@@ -14,8 +15,8 @@ const fullscreen = (v, key, ctx) => {
   // Start an unplayed video before expanding: some players (sotwe) re-render on a
   // surface click and yank the <video> back out of the windowed overlay.
   if (!ctx.win) {
-    v.muted = false; // X autoplays muted; expanding it means you want to hear it
-    if (v.volume === 0) v.volume = 1;
+    setAudible(v); // X autoplays muted; expanding it means you want to hear it
+    holdAudible(v, true, EXPAND_HOLD_MS, true); // and X mutes it again once the player has remounted
     if (v.paused) v.play().catch(() => {});
   }
   return ctx.win ? leaveWindowed() : enterWindowed(v);
@@ -24,24 +25,7 @@ const escape = (v, key, ctx) => (ctx.win ? leaveWindowed() : closeMedia());
 const playPause = (v) => { if (v.paused) v.play().catch(() => {}); else nativePause.call(v); };
 const back10 = (v) => seek(v, -10);
 const fwd10 = (v) => seek(v, 10);
-// M makes the video audible, not just "not muted": players mute either with muted=true or a
-// volume of 0, and X re-asserts muted right after a key press. Restore the last real volume and
-// keep it for a moment, cancelling on the next press so M always toggles what the user hears.
-const stopHold = (v) => { if (v.xvkHold) { clearInterval(v.xvkHold); v.xvkHold = null; } };
-const mute = (v) => {
-  stopHold(v);
-  const audible = !v.muted && v.volume > 0;
-  if (audible) { v.dataset.xvkVol = String(v.volume); v.muted = true; return; }
-  const want = Number(v.dataset.xvkVol) || 1;
-  v.muted = false;
-  if (!(v.volume > 0)) v.volume = want;
-  const until = Date.now() + 350;
-  v.xvkHold = setInterval(() => {
-    if (Date.now() > until) { stopHold(v); return; }
-    if (v.muted) v.muted = false;
-    if (!(v.volume > 0)) v.volume = want;
-  }, 40);
-};
+// M toggles what you hear; see audio.js for the hold that outlasts the site re-muting it.
 
 const TABLE = {
   f: fullscreen, F: fullscreen,

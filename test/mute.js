@@ -43,6 +43,23 @@ const state = (page) => page.evaluate(() => { const v = document.getElementById(
   const held = await state(page);
   check('survives a site that re-mutes after the key', !held.muted && held.volume > 0, held);
 
+  // F then a site that re-mutes the remounted player 400 ms later: it must stay audible, then M toggles it.
+  await page.evaluate(() => { window.__fight = false; const v = document.getElementById('v'); v.muted = true; });
+  await sleep(450);
+  await page.mouse.move(c.x, c.y); await sleep(100);
+  await page.keyboard.press('f'); setTimeout(() => page.evaluate(() => { document.getElementById('v').muted = true; }).catch(() => {}), 400); await sleep(900);
+  const fAud = await state(page);
+  check('F leaves it audible even if the site re-mutes after the remount', !fAud.muted && fAud.volume > 0, fAud);
+  await page.keyboard.press('m'); await sleep(250);
+  const fOff = await state(page);
+  check('M right after F mutes it', fOff.muted || fOff.volume === 0, fOff);
+  await page.keyboard.press('m'); await sleep(250);
+  const fOn = await state(page);
+  check('M again unmutes it', !fOn.muted && fOn.volume > 0, fOn);
+  await page.keyboard.press('m'); await sleep(1500);
+  const fOff2 = await state(page);
+  check('M mutes and stays muted past the hold', fOff2.muted || fOff2.volume === 0, fOff2);
+
   await browser.close();
   console.log(fails ? 'FAILED ' + fails : 'ALL PASSED');
   process.exit(fails ? 1 : 0);
