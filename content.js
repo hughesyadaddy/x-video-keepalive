@@ -445,7 +445,7 @@
       node.removeAttribute('height');
       if (el.currentSrc) node.src = el.currentSrc;
     }
-    node.style.cssText = 'display:block!important;margin:auto!important;max-width:100vw!important;max-height:100vh!important;width:auto!important;height:auto!important;object-fit:contain!important;position:static!important;transform:none!important;inset:auto!important;';
+    node.style.cssText = 'display:block!important;margin:0!important;max-width:none!important;max-height:none!important;width:100vw!important;height:100vh!important;object-fit:contain!important;position:static!important;transform:none!important;inset:auto!important;';
     box.appendChild(node);
     overlay = { el, box, scrolls: saveScroll(el) };
     lockScroll();
@@ -646,6 +646,13 @@
       // F is about the video under the cursor and nothing else (or the windowed one, to
       // leave); every other key falls back to the focused or playing video.
       const isF = key === 'f' || key === 'F';
+      if (key === 'Escape' && overlay) { // an expanded image or GIF: Esc leaves, nothing else sees it
+        closeMedia();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        claimed.add(key);
+        return;
+      }
       const v = isF ? windowedVideo() || (cfg.e ? videoUnderPointer() : undefined) : targetVideo();
       // No video under the pointer: F expands the image or GIF that is.
       if (isF && !v && !win) {
