@@ -13,28 +13,6 @@ import { setAudible, holdAudible, EXPAND_HOLD_MS } from './audio.js';
 // The <video> moves into a fixed, full-viewport black box on <body>; a comment node marks
 // its place so leaving puts it back exactly where it was. Moving a video pauses it, so a
 // video that was playing is resumed. Native controls are switched on while windowed.
-// Expanding always ends with the video playing: Chrome pauses a muted autoplay video that becomes
-// audible without a gesture in its own frame, and some players (RedGifs) pause when their box
-// changes size. For a moment after the expand, a pause is undone; your own pause cancels that.
-let ensure = null;
-export const stopEnsure = () => {
-  if (!ensure) return;
-  clearInterval(ensure.timer);
-  ensure.video.removeEventListener('pause', ensure.fix);
-  ensure = null;
-};
-const ensurePlaying = (v) => {
-  stopEnsure();
-  const fix = () => {
-    if (!v.isConnected || v.ended || (S.win && S.win.video !== v)) return stopEnsure();
-    if (v.paused) { log('ensure', { ct: +v.currentTime.toFixed(1) }); v.play().catch(() => {}); }
-  };
-  ensure = { video: v, fix };
-  v.addEventListener('pause', fix);
-  fix();
-  ensure.timer = setInterval(fix, 100);
-  setTimeout(() => { if (ensure && ensure.video === v) stopEnsure(); }, EXPAND_HOLD_MS);
-};
 // S.win: { video, box, holder, style, controls, wasPlaying }
 export const isWindowed = (v) => !!S.win && S.win.video === v;
 export const windowedVideo = () => (S.win && S.win.video.isConnected ? S.win.video : undefined);
@@ -60,11 +38,12 @@ export const enterWindowed = (v) => {
   const holder = document.createComment('xvk');
   const scrolls = saveScroll(v);
   v.parentNode.insertBefore(holder, v);
-  // Expanding means you want to hear it: X autoplays muted, and X mutes the remounted player again.
+  // Expanding means you want to hear it and see it move (the hold also undoes a pause the site or Chrome's
+  // autoplay rule makes right after the expand): X autoplays muted, and X mutes the remounted player again.
   // This is the only place that does it, so F, the button, a key forwarded into an iframe and an
   // expanded GIF all behave the same.
   setAudible(v);
-  holdAudible(v, true, EXPAND_HOLD_MS, true);
+  holdAudible(v, true, EXPAND_HOLD_MS, true, true);
   S.win = { video: v, box, holder, scrolls, style: v.getAttribute('style'), controls: v.controls, wasPlaying: !v.paused && !v.ended };
   S.extAt = performance.now();
   S.settle = { video: v, until: performance.now() + SETTLE_MS };
@@ -81,7 +60,7 @@ export const enterWindowed = (v) => {
   styleWatch.observe(v, { attributes: true, attributeFilter: ['style'] });
   boxWatch.observe(box, { childList: true });
   document.documentElement.setAttribute('data-xvk-windowed', '');
-  ensurePlaying(v);
+  if (S.win.wasPlaying) v.play().catch(() => {});
   log('enter', { src: [v.videoWidth, v.videoHeight] });
   // The expanded video is the only one playing, whatever UI sits around it (a carousel, a sidebar
   // player, an embed in another frame).
@@ -93,7 +72,6 @@ export const leaveWindowed = () => {
   if (!S.win) return false;
   const { video: v, box, holder, style, controls, wasPlaying, scrolls } = S.win;
   S.win = null;
-  stopEnsure();
   styleWatch.disconnect();
   boxWatch.disconnect();
   S.extAt = performance.now();
