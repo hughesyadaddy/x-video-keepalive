@@ -223,6 +223,7 @@
     v.parentNode.insertBefore(holder, v);
     win = { video: v, box, holder, scrolls, style: v.getAttribute('style'), controls: v.controls, wasPlaying: !v.paused && !v.ended };
     extAt = performance.now();
+    settle = { video: v, until: performance.now() + SETTLE_MS };
     // On <html>, not <body>: a transform/filter/contain on body would make `fixed` relative to it.
     // A modal <dialog> makes everything outside it inert (no clicks, no keys), so a video that
     // lives in one gets the box inside that dialog; anywhere else it goes on <html>.
@@ -248,6 +249,7 @@
     styleWatch.disconnect();
     boxWatch.disconnect();
     extAt = performance.now();
+    settle = { video: v, until: performance.now() + SETTLE_MS };
     flat.delete(v);
     if (v.parentNode === box && holder.parentNode) holder.parentNode.insertBefore(v, holder);
     holder.remove();
@@ -285,11 +287,25 @@
 
   // ---- which videos are yours ---------------------------------------------
   const ownedAt = new WeakMap(); // video -> time you started it
+  // Entering or leaving windowed makes X re-mount its player: a second <video> appears and
+  // starts playing from 0 within a second of your F/Esc. That play is X's, not yours, and must
+  // never pause the video you are watching (the old solo rule did, and so did the off-screen
+  // check on the original element). `settle` names the video that just moved.
+  const SETTLE_MS = 3500;
+  let settle = { video: null, until: 0 };
+  const settling = (v) => settle.video === v && performance.now() < settle.until;
   const onPlay = (e) => {
       const v = e.target;
       if (!(v instanceof HTMLVideoElement)) return;
       const w = windowedVideo();
       log('play', { windowedExists: !!w, isWindowedOne: w === v, ct: +v.currentTime.toFixed(1) });
+      if (settle.video && v !== settle.video && performance.now() < settle.until && settle.video.isConnected) {
+        // X's re-mounted copy: silence it, keep the real one going.
+        log('interloper', { ct: +v.currentTime.toFixed(1), subject: +settle.video.currentTime.toFixed(1), subjectPaused: settle.video.paused });
+        nativePause.call(v);
+        if (settle.video.paused && !settle.video.ended) settle.video.play().catch(() => {});
+        return;
+      }
       const yours = performance.now() - lastInputAt < INPUT_BEFORE_PLAY_MS;
       if (yours) ownedAt.set(v, performance.now());
       // One video at a time: a video that starts playing pauses every other one still
@@ -586,6 +602,7 @@
     if (onYouTube || document.visibilityState !== 'visible') return;
     allVideos().forEach((v) => {
       if (v.paused || v.ended || isWindowed(v)) return;
+      if (settling(v)) { scheduleOffscreenCheck(settle.until - performance.now() + 100); return; } // X is still re-rendering after F/Esc
       const f = visibleFraction(v);
       if (f < KEEP_VISIBLE) {
         log('offscreen', { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1) });
@@ -625,8 +642,8 @@
         const win = isWindowed(this);
         const ext = extActive(now);
         const drop =
-          win || ext || (started !== undefined && !userWantsPause && visibleFraction(this) >= MIN_VISIBLE);
-        const tear = drop && (new Error().stack || '').includes('teardown');
+          win || ext || settling(this) || (started !== undefined && !userWantsPause && visibleFraction(this) >= MIN_VISIBLE);
+        const tear = drop && !win && !settling(this) && (new Error().stack || '').includes('teardown');
         log('pause', { ct: +this.currentTime.toFixed(1), drop: drop && !tear, win, ext, owned: started !== undefined, user: userWantsPause, tear });
         if (drop && !tear) {
           if (ext) extLast = now;
