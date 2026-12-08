@@ -139,7 +139,7 @@
     } else if (d.xvk === 'key' && e.source === window.parent && (d.key === 'f' || d.key === 'F')) {
       // The page laid its own link over this frame, so no pointer event ever reached us here:
       // fall back to the video that is playing or focused inside the frame.
-      const v = windowedVideo() || videoUnderPointer() || targetVideo();
+      const v = windowedVideo() || videoUnderPointer() || targetVideo() || allVideos().find((x) => visibleFraction(x) >= MIN_VISIBLE);
       if (v) { if (isWindowed(v)) leaveWindowed(); else { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
     }
   });
