@@ -1,4 +1,4 @@
-const h = require('./harness');
+const h = require('../harness');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ROT = 'width: 177.8%; height: 56.25%; position: absolute; top: 21.9%; left: -38.9%; transform: rotate(-90deg) scale(1.005); object-fit: cover;';
 const FLAT = 'width: 100%; height: 100%; position: absolute; background-color: black; top: 0%; left: 0%; transform: rotate(0deg) scale(1.005);';

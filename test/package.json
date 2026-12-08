@@ -2,7 +2,7 @@
   "name": "xvk-test",
   "version": "1.0.0",
   "scripts": {
-    "test": "node run-local.js"
+    "test": "node standalone.js"
   },
   "type": "commonjs",
   "dependencies": {

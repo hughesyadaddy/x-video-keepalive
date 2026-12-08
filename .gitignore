@@ -15,3 +15,5 @@ node_modules/
 test/.json
 *.log
 .DS_Store
+dist/
+logo/

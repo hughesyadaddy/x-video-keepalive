@@ -1,4 +1,4 @@
-const h = require('./harness');
+const h = require('../harness');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const [URL, TAG, W = '2304', H = '1144'] = process.argv.slice(2);
 (async () => {

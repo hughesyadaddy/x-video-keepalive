@@ -1,8 +1,9 @@
-// X Video Keepalive
+// X Video Keep Alive Full Screen, by Lokey Labs
 //
-// One rule: a video YOU started can be paused only by you, or by X scrolling it away.
-// X's player otherwise calls video.pause() on its own 0.1–2.7s after play, and every
-// ~0.3s for as long as the "Windowed Fullscreen for Videos" extension holds the video.
+// Keeps the video you started playing, adds keyboard shortcuts on every video and a built-in windowed
+// fullscreen (F) on every site.
+// On X: a video YOU started can be paused only by you, or by X scrolling it away.
+// X's player otherwise calls video.pause() on its own 0.1-2.7s after play.
 // No stack-frame counting; the only stack use is one token check for X's scroll-away
 // teardown, and only on the path that would otherwise drop the call.
 (() => {
@@ -12,13 +13,16 @@
   const nativePause = HTMLMediaElement.prototype.pause;
   const INPUT_BEFORE_PLAY_MS = 1500; // input this long before `play` = you started it
   const USER_PAUSE_MS = 800; // input this long before pause() = you want it paused
-  const EXT_WINDOW_MS = 3000; // X's pause burst after the wffv button resizes the player
+  const EXT_WINDOW_MS = 3000; // X's pause burst after the player is resized by entering/leaving windowed
   const EXT_ROLLING_MS = 1500; // ...kept open while that burst keeps arriving
   const MIN_VISIBLE = 0.3; // under this a video is "off screen" for X's pause rule and key targeting
   const KEEP_VISIBLE = 0.8; // a playing video that drops under this (20% off) is paused
-  const WFFV = '[class*="wffv-"]';
-  const WFFV_BUTTON = '.wffv-windowedFullscreenButton';
+  const BOX_ID = 'xvk-windowed';
   const PLAYER = '[data-testid="videoPlayer"]';
+
+  // YouTube never pauses on scroll (Alex, 2026-12-05). Its own player and mini-player handle
+  // it: no scroll, carousel or button check pauses anything on any YouTube host or embed.
+  const onYouTube = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(location.hostname);
 
   // Debug trail, readable as window.__xvkLog in DevTools. Last 300 entries.
   const LOG = (window.__xvkLog = []);
@@ -28,23 +32,61 @@
   };
   const tag = (el) => (el && el.tagName ? el.tagName + (el.title ? '[' + el.title + ']' : '') : String(el));
 
+  // ---- videos inside shadow DOM (Reddit's player, and others) -------------------------
+  // document.querySelectorAll cannot see into a shadow root, and `play` does not cross one.
+  // Every shadow root created from now on is recorded (this script runs at document_start in
+  // the page's own world), gets the play listener, and is searched with the page itself.
+  const roots = new Set();
+  const playHooks = [];
+  const nativeAttach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function () {
+    const r = nativeAttach.apply(this, arguments);
+    try { roots.add(r); playHooks.forEach((h) => r.addEventListener('play', h, true)); } catch (_) {}
+    return r;
+  };
+  // Shadow roots the server rendered (declarative shadow DOM) never go through attachShadow,
+  // so they are found by walking the page for hosts that have an open root.
+  const scanRoots = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      const r = el.shadowRoot;
+      if (!r) continue;
+      if (!roots.has(r)) { roots.add(r); try { playHooks.forEach((h) => r.addEventListener('play', h, true)); } catch (_) {} }
+      scanRoots(r);
+    }
+  };
+  const allVideos = () => {
+    try { scanRoots(document); } catch (_) {}
+    const out = [...document.querySelectorAll('video')];
+    for (const r of roots) {
+      if (!r.host || !r.host.isConnected) { roots.delete(r); continue; }
+      out.push(...r.querySelectorAll('video'));
+    }
+    return out;
+  };
+  // the parent of a node, stepping out of a shadow root to its host
+  const upOne = (n) => n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+  // every shadow host a video sits under, innermost first
+  const hostsOf = (v) => { const out = []; for (let n = v.getRootNode(); n instanceof ShadowRoot; n = n.host.getRootNode()) out.push(n.host); return out; };
+
   // ---- input --------------------------------------------------------------
-  let lastInputAt = 0;
+  let lastInputAt = -1e9; // never: a video that autoplays right after page load is not "yours"
   let lastInputTarget = null;
   let extAt = 0;
   let extLast = 0;
-  const isTextField = (t) =>
-    !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  const fieldLike = (t) =>
+    !!t && t.nodeType === 1 && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) ||
+      /^(textbox|searchbox|combobox)$/.test(t.getAttribute('role') || ''));
+  // Reddit and others put inputs inside shadow roots, where e.target is retargeted to the
+  // host. Look at the real target and the deepest focused element too.
+  const deepActive = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
+  const isTextField = (t, e) => fieldLike(t) || fieldLike(deepActive()) ||
+    !!(e && e.composedPath && e.composedPath().slice(0, 6).some(fieldLike));
   const onInput = (e) => {
     if (!e.isTrusted) return;
     if (e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey)) return;
-    if (e.target && e.target.closest && e.target.closest(WFFV)) {
-      extAt = performance.now(); // resizing the player is not a pause request
-    } else {
-      lastInputAt = performance.now();
-      lastInputTarget = e.target;
-      extAt = 0;
-    }
+    lastInputAt = performance.now();
+    lastInputTarget = e.target;
+    extAt = 0;
   };
   ['pointerdown', 'pointerup', 'keydown'].forEach((t) => addEventListener(t, onInput, true));
   // Clicking a video's native controls moves keyboard focus into them, and Chrome then
@@ -62,124 +104,188 @@
   const extActive = (now) =>
     extAt !== 0 && (now - extAt < EXT_WINDOW_MS || now - extLast < EXT_ROLLING_MS);
 
-  // ---- windowed fullscreen (third-party "Windowed Fullscreen for Videos") ---
-  // Measured: that extension moves the <video> into `body > div[position:fixed]` next to
-  // its "Leave windowed fullscreen" button, and gives it native controls. Each timeline
-  // video has an invisible "Enter windowed fullscreen" button inside its top-right corner.
-  const leaveButtonOf = (v) => {
-    const p = v.parentElement;
-    return p && getComputedStyle(p).position === 'fixed' ? p.querySelector(WFFV_BUTTON) : null;
+  // ---- videos inside iframes (RedGifs and other embeds) --------------------------------
+  // This script runs in every frame. Windowed inside an iframe only fills the iframe, so the
+  // frame tells its parent, which stretches that iframe over its own viewport (and so on up to
+  // the top page). Leaving puts every iframe back exactly as it was.
+  const inFrame = window !== window.top;
+  const tellParent = (on) => { if (inFrame) try { parent.postMessage({ xvk: 'frame', on }, '*'); } catch (_) {} };
+  const grown = new Map(); // iframe element -> its original style attribute
+  const iframeOf = (w) => {
+    const hits = [...document.querySelectorAll('iframe')];
+    for (const r of roots) if (r.host && r.host.isConnected) hits.push(...r.querySelectorAll('iframe'));
+    return hits.find((f) => f.contentWindow === w);
   };
-  const isWindowed = (v) => !!leaveButtonOf(v);
-  const windowedVideo = () => [...document.querySelectorAll('video')].find(isWindowed);
-  const enterButtonOf = (v) => {
-    // That extension keeps the button-to-video link in a closure, but it marks a video's
-    // button with `data-wffv-mouse-move` whenever the mouse moves over that video's
-    // container. A synthetic mousemove on the video lights up exactly its button.
-    const all = [...document.querySelectorAll(WFFV_BUTTON)].filter(
-      (b) => !(b.parentElement && getComputedStyle(b.parentElement).position === 'fixed' && b.parentElement.querySelector('video'))
-    );
-    all.forEach((b) => b.removeAttribute('data-wffv-mouse-move'));
-    v.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-    const marked = all.find((b) => b.hasAttribute('data-wffv-mouse-move'));
-    if (marked) return marked;
-    // Fallback by geometry. The extension only re-places its buttons on scroll; a player
-    // that moved or resized since load (xhamster's does) leaves the button outside the
-    // video's box. Ask it to re-place them first, then take the button inside the box,
-    // else the one nearest the video's top-right corner (its default spot).
-    document.dispatchEvent(new Event('scroll'));
-    const r = v.getBoundingClientRect();
-    const buttons = all.filter((b) => b.getBoundingClientRect().width > 0);
-    const inside = buttons.find((b) => {
-      const q = b.getBoundingClientRect();
-      return q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom;
-    });
-    if (inside) return inside;
-    let best = null;
-    let bestD = 80; // px; farther than this is some other video's button
-    for (const b of buttons) {
-      const q = b.getBoundingClientRect();
-      const d = Math.hypot(q.right - r.right, q.top - r.top);
-      if (d < bestD) { bestD = d; best = b; }
+  const GROW = [['position', 'fixed'], ['inset', '0'], ['width', '100vw'], ['height', '100vh'], ['max-width', 'none'], ['max-height', 'none'], ['margin', '0'], ['border', '0'], ['z-index', '2147483647'], ['transform', 'none']];
+  const shrink = (f) => { if (!grown.has(f)) return; const st = grown.get(f); grown.delete(f); if (st === null) f.removeAttribute('style'); else f.setAttribute('style', st); };
+  addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.xvk === 'frame') {
+      const f = iframeOf(e.source);
+      if (!f) return;
+      if (d.on) {
+        if (!grown.has(f)) grown.set(f, f.getAttribute('style'));
+        for (const [k, val] of GROW) f.style.setProperty(k, val, 'important');
+        lockScroll();
+        document.documentElement.setAttribute('data-xvk-windowed', '');
+        tellParent(true);
+      } else {
+        shrink(f);
+        if (!grown.size) { if (!win) document.documentElement.removeAttribute('data-xvk-windowed'); tellParent(false); }
+      }
+    } else if (d.xvk === 'key' && e.source === window.parent && d.key === 'Escape') {
+      if (win) leaveWindowed(); else grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key: 'Escape' }, '*'); } catch (_) {} });
+    } else if (d.xvk === 'key' && e.source === window.parent && (d.key === 'f' || d.key === 'F')) {
+      const v = windowedVideo() || videoUnderPointer();
+      if (v) { if (isWindowed(v)) leaveWindowed(); else { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
     }
-    return best;
+  });
+
+  // ---- windowed fullscreen (built in) -------------------------------------
+  // The <video> moves into a fixed, full-viewport black box on <body>; a comment node marks
+  // its place so leaving puts it back exactly where it was. Moving a video pauses it, so a
+  // video that was playing is resumed. Native controls are switched on while windowed.
+  let win = null; // { video, box, holder, style, controls, wasPlaying }
+  const isWindowed = (v) => !!win && win.video === v;
+  const windowedVideo = () => (win && win.video.isConnected ? win.video : undefined);
+  const FIT = [
+    ['position', 'static'], ['width', '100%'], ['height', '100%'], ['max-width', 'none'], ['max-height', 'none'],
+    ['min-width', '0'], ['min-height', '0'], ['margin', '0'], ['top', 'auto'], ['left', 'auto'], ['right', 'auto'], ['bottom', 'auto'],
+    ['object-fit', 'contain'], ['background', '#000'], ['display', 'block'],
+  ];
+  const applyFit = (v) => {
+    for (const [k, val] of FIT) {
+      if (v.style.getPropertyValue(k) !== val || v.style.getPropertyPriority(k) !== 'important') v.style.setProperty(k, val, 'important');
+    }
+    unrotate(v);
   };
-  // Debug snapshot of a windowed video's layout (readable in __xvkLog after F).
-  const geometry = (v) => {
-    const rect = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
-    const cs = getComputedStyle(v);
-    const c = v.parentElement;
-    const odd = [];
-    for (let e = c; e && e !== document.documentElement; e = e.parentElement) {
-      const s = getComputedStyle(e);
-      if (s.transform !== 'none' || s.zoom !== '1' || s.contain !== 'none' || s.filter !== 'none' || s.perspective !== 'none') odd.push(tag(e) + ' ' + rect(e) + ' t=' + s.transform + ' z=' + s.zoom + ' c=' + s.contain);
-    }
-    // Column brightness of the actual frame (0-255, 16 bands left to right): a black band
-    // or a thin line that is part of the picture shows up here.
-    let frame = 'n/a';
-    try {
-      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 36;
-      cv.getContext('2d').drawImage(v, 0, 0, 64, 36);
-      const d = cv.getContext('2d').getImageData(0, 0, 64, 36).data;
-      frame = [];
-      for (let b = 0; b < 16; b++) { let sum = 0; for (let x = b * 4; x < b * 4 + 4; x++) for (let y = 0; y < 36; y++) { const i = (y * 64 + x) * 4; sum += d[i] + d[i + 1] + d[i + 2]; } frame.push(Math.round(sum / (4 * 36 * 3))); }
-    } catch (e) { frame = 'err ' + e.message; }
-    const at = (x, y) => document.elementsFromPoint(x, y).slice(0, 4).map((e) => tag(e) + (e.id ? '#' + e.id : '') + ' ' + rect(e));
-    return {
-      vp: [innerWidth, innerHeight], video: rect(v), src: [v.videoWidth, v.videoHeight], frame,
-      atRight: at(innerWidth * 0.85, innerHeight / 2), atMid: at(innerWidth * 0.6, innerHeight / 2), w: cs.width, h: cs.height, pos: cs.position, tf: cs.transform, fit: cs.objectFit, inline: v.getAttribute('style'),
-      container: c && c.id, crect: c && rect(c), videosInContainer: c ? c.querySelectorAll('video').length : -1, odd, windowed: document.documentElement.hasAttribute('data-wffv-windowed-fullscreen'),
+  // While windowed the page behind must not scroll or show a scrollbar, or the box stops short
+  // of the right edge (the old Windowed Fullscreen extension did the same).
+  const lockScroll = () => {
+    if (document.getElementById('xvk-style')) return;
+    const st = document.createElement('style');
+    st.id = 'xvk-style';
+    // Never `overflow:hidden`: on html/body it resets the scroll position to 0 (X scrolls the page
+    // from <body>, and X then lost your place on leaving). Hiding the scrollbar and swallowing
+    // wheel/touch scrolling keeps the page exactly where it was.
+    st.textContent = 'html[data-xvk-windowed],html[data-xvk-windowed] body{scrollbar-width:none!important;overscroll-behavior:none!important}html[data-xvk-windowed]::-webkit-scrollbar,html[data-xvk-windowed] body::-webkit-scrollbar{display:none!important}';
+    (document.head || document.documentElement).appendChild(st);
+  };
+  // The page behind a windowed video must not move: swallow wheel and touch scrolling outside
+  // the video's own controls while windowed.
+  const noScroll = (e) => { if (win && e.cancelable) e.preventDefault(); };
+  ['wheel', 'touchmove'].forEach((t) => addEventListener(t, noScroll, { capture: true, passive: false }));
+  // ---- top layer -----------------------------------------------------------
+  // A modal <dialog>, a site popover or anything else the page puts in the top layer paints
+  // above every z-index, however large. The top layer is the only place above it, so our box
+  // and button join it as manual popovers (no backdrop, no light dismiss), in that order.
+  const onTop = new Set();
+  const toTop = (el) => {
+    if (!el || onTop.has(el) || !el.isConnected) return;
+    try { el.setAttribute('popover', 'manual'); el.showPopover(); onTop.add(el); } catch (_) {}
+  };
+  const offTop = (el) => {
+    if (!el || !onTop.has(el)) return;
+    onTop.delete(el);
+    try { if (el.matches(':popover-open')) el.hidePopover(); } catch (_) {}
+  };
+  // Locking page scroll and moving the video out of the page can reset the scroll position
+  // (X scrolls <body>, not the document). Remember the window, the root, body and every
+  // scrolled ancestor of the video on entering, and put them back exactly on leaving.
+  const saveScroll = (v) => {
+    const list = [[window, scrollX, scrollY]];
+    const de = document.documentElement;
+    for (const el of [de, document.body]) if (el) list.push([el, el.scrollLeft, el.scrollTop]);
+    for (let n = upOne(v); n; n = upOne(n)) if (n.scrollTop || n.scrollLeft) list.push([n, n.scrollLeft, n.scrollTop]);
+    return list;
+  };
+  const restoreScroll = (list) => {
+    const put = () => {
+      for (const [el, x, y] of list) {
+        if (el === window) { if (scrollX !== x || scrollY !== y) scrollTo(x, y); }
+        else if (el.isConnected && (el.scrollLeft !== x || el.scrollTop !== y)) { el.scrollLeft = x; el.scrollTop = y; }
+      }
     };
+    put();
+    requestAnimationFrame(() => { put(); setTimeout(put, 120); });
   };
-  // X rotates some videos itself with an inline `transform: rotate(±90deg) scale(1.005)` on
-  // the <video> (live streams: it follows the camera orientation and can change mid-stream).
-  // Windowed, that turns the full-screen box into a cropped strip with Chrome's control bar on
-  // its side. While a video is windowed its transform is dropped, so the browser shows it the
-  // default way with the normal bar at the bottom; X's value comes back on leaving. Inline
-  // !important beats the other extension's stylesheet !important, so this needs no new UI.
-  const flat = new WeakMap(); // video -> X's own inline transform (value, priority)
+  const enterWindowed = (v) => {
+    if (win || !v.parentNode || !document.body) return false;
+    lockScroll();
+    const box = document.createElement('div');
+    box.id = BOX_ID;
+    box.style.cssText = 'position:fixed!important;inset:0!important;z-index:2147483647!important;background:#000!important;display:block!important;margin:0!important;padding:0!important;border:0!important;transform:none!important;' +
+      // popover UA styles would otherwise shrink it to its content
+      'width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;box-sizing:border-box!important;';
+    const holder = document.createComment('xvk');
+    const scrolls = saveScroll(v);
+    v.parentNode.insertBefore(holder, v);
+    win = { video: v, box, holder, scrolls, style: v.getAttribute('style'), controls: v.controls, wasPlaying: !v.paused && !v.ended };
+    extAt = performance.now();
+    // On <html>, not <body>: a transform/filter/contain on body would make `fixed` relative to it.
+    // A modal <dialog> makes everything outside it inert (no clicks, no keys), so a video that
+    // lives in one gets the box inside that dialog; anywhere else it goes on <html>.
+    let mount = document.documentElement;
+    for (let n = v; n; n = upOne(n)) { if (n.matches && n.matches('dialog:modal')) { mount = n; break; } }
+    mount.appendChild(box);
+    toTop(box);
+    box.appendChild(v);
+    v.controls = true;
+    applyFit(v);
+    styleWatch.observe(v, { attributes: true, attributeFilter: ['style'] });
+    boxWatch.observe(box, { childList: true });
+    document.documentElement.setAttribute('data-xvk-windowed', '');
+    if (win.wasPlaying) v.play().catch(() => {});
+    log('enter', { src: [v.videoWidth, v.videoHeight] });
+    tellParent(true);
+    return true;
+  };
+  const leaveWindowed = () => {
+    if (!win) return false;
+    const { video: v, box, holder, style, controls, wasPlaying, scrolls } = win;
+    win = null;
+    styleWatch.disconnect();
+    boxWatch.disconnect();
+    extAt = performance.now();
+    flat.delete(v);
+    if (v.parentNode === box && holder.parentNode) holder.parentNode.insertBefore(v, holder);
+    holder.remove();
+    box.remove();
+    offTop(btn);
+    if (style === null) v.removeAttribute('style'); else v.setAttribute('style', style);
+    v.controls = controls;
+    document.documentElement.removeAttribute('data-xvk-windowed');
+    restoreScroll(scrolls);
+    if (wasPlaying && v.paused && v.isConnected) v.play().catch(() => {});
+    log('leave', {});
+    tellParent(false);
+    return true;
+  };
+  // The site pulled the video out of our box (a re-render): clean up instead of leaving a black box.
+  const boxWatch = new MutationObserver(() => { if (win && win.video.parentNode !== win.box) { const { box, holder } = win; win = null; styleWatch.disconnect(); boxWatch.disconnect(); holder.remove(); box.remove(); document.documentElement.removeAttribute('data-xvk-windowed'); tellParent(false); } });
+  // X rotates some videos itself with an inline `transform: rotate(+-90deg) scale(1.005)` on
+  // the <video> (live streams follow the camera orientation and can change mid-stream).
+  // Windowed, that would turn the full-screen box into a cropped strip, so only the turn is
+  // dropped while windowed; X's own style is put back on leaving.
+  const flat = new WeakMap();
   const unrotate = (v) => {
     if (!isWindowed(v)) return;
     const val = v.style.getPropertyValue('transform');
     if (v.style.getPropertyPriority('transform') === 'important') return; // already ours
     const m = /rotate\((-?\d+)deg\)/.exec(val);
-    if (!m || Number(m[1]) % 360 === 0) return; // not inverted: leave it alone
+    if (!m || Number(m[1]) % 360 === 0) return;
     flat.set(v, [val, '']);
-    v.style.setProperty('transform', val.replace(m[0], 'rotate(0deg)'), 'important'); // only the turn goes
+    v.style.setProperty('transform', val.replace(m[0], 'rotate(0deg)'), 'important');
     log('unrotate', { was: val });
   };
-  const rerotate = (v) => {
-    const saved = flat.get(v);
-    if (!saved) return;
-    flat.delete(v);
-    if (saved[0]) v.style.setProperty('transform', saved[0], saved[1]); else v.style.removeProperty('transform');
-  };
-  // X rewrites the inline style whenever it re-renders (and when a stream's orientation
-  // changes), dropping our value: watch the windowed video's style and strip again.
-  const styleWatch = new MutationObserver((ms) => ms.forEach((m) => { if (m.target.style.getPropertyPriority('transform') !== 'important') { flat.delete(m.target); unrotate(m.target); } }));
-  const watchStyle = (v) => styleWatch.observe(v, { attributes: true, attributeFilter: ['style'] });
-  // Entering and leaving are both taken from that extension's own <html> attribute, in the same
-  // task it sets it, before anything is painted: no frame with the turned video. Leaving by any
-  // route (our keys, its button) hands the video back to X with its own transform.
-  new MutationObserver(() => {
-    if (document.documentElement.hasAttribute('data-wffv-windowed-fullscreen')) {
-      const v = windowedVideo();
-      if (v) { watchStyle(v); unrotate(v); }
-    } else document.querySelectorAll('video').forEach(rerotate);
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-wffv-windowed-fullscreen'] });
-  const press = (b) => {
-    log('press', { button: tag(b) });
-    if (!b) return false;
-    extAt = performance.now();
-    b.click();
-    return true;
-  };
+  // X rewrites the inline style on re-render (and when a stream's orientation changes):
+  // put our fit back.
+  const styleWatch = new MutationObserver(() => { if (win) applyFit(win.video); });
 
   // ---- which videos are yours ---------------------------------------------
   const ownedAt = new WeakMap(); // video -> time you started it
-  document.addEventListener(
-    'play',
-    (e) => {
+  const onPlay = (e) => {
       const v = e.target;
       if (!(v instanceof HTMLVideoElement)) return;
       const w = windowedVideo();
@@ -187,18 +293,19 @@
       const yours = performance.now() - lastInputAt < INPUT_BEFORE_PLAY_MS;
       if (yours) ownedAt.set(v, performance.now());
       // One video at a time: a video that starts playing pauses every other one still
-      // playing (X's media viewer keeps a side-panel video and the previous slide going).
+      // playing. On X that matters most (its media viewer keeps a side-panel video and the
+      // previous slide going), and the old extension did it on every site.
       // The one exception: a video that started on its own (autoplay) never stops one you
       // started, or the windowed one.
-      document.querySelectorAll('video').forEach((o) => {
+      allVideos().forEach((o) => {
         if (o === v || o.paused || o.ended) return;
         if (!yours && (ownedAt.has(o) || isWindowed(o))) return;
         log('solo', { paused: tag(o), ct: +o.currentTime.toFixed(1), yours });
         nativePause.call(o);
       });
-    },
-    true
-  );
+  };
+  document.addEventListener('play', onPlay, true);
+  playHooks.push(onPlay);
 
   // How much of the video can actually be seen: clipped by the viewport and by every
   // ancestor that clips overflow. X's media viewer slides its videos sideways inside a
@@ -208,7 +315,7 @@
     const area = r.width * r.height;
     if (!area) return 0;
     let l = Math.max(r.left, 0), t = Math.max(r.top, 0), rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
-    for (let e = v.parentElement; e && e !== document.body; e = e.parentElement) {
+    for (let e = upOne(v); e && e !== document.body; e = upOne(e)) {
       const cs = getComputedStyle(e);
       if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
       const q = e.getBoundingClientRect();
@@ -228,17 +335,34 @@
   // track the pointer and pick the video whose box contains it when F is pressed.
   let mx = -1;
   let my = -1;
-  addEventListener('mousemove', (e) => { if (e.isTrusted) { mx = e.clientX; my = e.clientY; } }, { capture: true, passive: true });
+  // Any pointer event gives the position (a page that loads, or a tab you come back to, with the
+  // pointer already resting on a video sends mouseover/pointerover but no movement).
+  const track = (e) => { if (e.isTrusted && e.clientX >= 0) { mx = e.clientX; my = e.clientY; } };
+  ['mousemove', 'pointermove', 'mouseover', 'pointerover', 'mousedown', 'pointerdown', 'mouseup', 'wheel', 'dragover'].forEach((t) =>
+    addEventListener(t, track, { capture: true, passive: true }));
+  // Pointer left the page (out through an edge): it is over no video. A mouseout with no
+  // target into another element (shadow roots, iframes) does not count unless it is at the edge.
+  addEventListener('mouseout', (e) => {
+    if (!e.isTrusted || e.relatedTarget) return;
+    if (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= innerWidth - 1 || e.clientY >= innerHeight - 1) { mx = -1; my = -1; }
+  }, { capture: true, passive: true });
+  document.addEventListener('mouseleave', () => { mx = -1; my = -1; }, { passive: true });
   const playerOf = (v) => v.closest(PLAYER) || v;
   const boxOf = (v) => playerOf(v).getBoundingClientRect();
+  // is el (from a hit test or a click, so retargeted to the page) part of v's player?
+  const within = (v, el) => v === el || playerOf(v).contains(el) || hostsOf(v).includes(el);
   const videoUnderPointer = () => {
     if (mx < 0) return undefined;
-    const vs = [...document.querySelectorAll('video')];
+    const vs = allVideos();
     // Hit-test first, so a video in a layer on top (X's media viewer) beats one behind it.
     for (const el of document.elementsFromPoint(mx, my)) {
-      const v = vs.find((v) => v === el || playerOf(v).contains(el));
+      const v = vs.find((v) => within(v, el));
       if (v) return v;
     }
+    // A dialog or modal on top (login, menus) that does not hold the video: the pointer is on it, not the video.
+    const top = document.elementsFromPoint(mx, my)[0];
+    const modal = top && top.closest && top.closest('dialog, [role="dialog"], [aria-modal="true"]');
+    if (modal && !vs.some((v) => modal.contains(v) || within(v, modal))) return undefined;
     return vs.find((v) => {
       const r = boxOf(v);
       return r.width > 0 && mx >= r.left && mx <= r.right && my >= r.top && my <= r.bottom;
@@ -248,7 +372,7 @@
   // Which video a key press is about: the windowed one, else the one under the pointer,
   // else the one whose player has focus, else a playing one on screen.
   const targetVideo = () => {
-    const vs = [...document.querySelectorAll('video')];
+    const vs = allVideos();
     const a = document.activeElement;
     return (
       windowedVideo() ||
@@ -256,22 +380,115 @@
       vs.find((v) => a && (v.closest(PLAYER) || v).contains(a)) ||
       // Players that focus a wrapper around the <video> (xhamster's does): the
       // focused element is an ancestor of the video, not inside it.
-      vs.find((v) => a && a !== document.body && a !== document.documentElement && a.contains(v)) ||
+      vs.find((v) => a && a !== document.body && a !== document.documentElement && (a.contains(v) || hostsOf(v).includes(a))) ||
       vs.find((v) => !v.paused && visibleFraction(v) >= MIN_VISIBLE)
     );
   };
 
-  // YouTube-style keys. Ours run first and X's player never sees them.
+  // ---- expand button -------------------------------------------------------
+  // A small button in the top-right corner of the video under the pointer (and of the screen
+  // while windowed). Click it to enter or leave windowed fullscreen, same as F.
+  const NS = 'http://www.w3.org/2000/svg';
+  // Settings from bridge.js (same ones the old Windowed Fullscreen extension had): on/off per
+  // site, and the button's corner, size and margins.
+  const cfg = { e: true, p: 0, s: 32, h: 10, v: 10 };
+  document.addEventListener('xvk-config', (e) => { try { Object.assign(cfg, JSON.parse(e.detail)); } catch (_) {} });
+  document.dispatchEvent(new Event('xvk-hello'));
+  let btn = null;
+  const makeBtn = () => {
+    const b = document.createElement('div');
+    b.id = 'xvk-btn';
+    b.setAttribute('role', 'button');
+    b.setAttribute('tabindex', '-1');
+    b.style.cssText = 'box-sizing:border-box!important;position:fixed!important;z-index:2147483647!important;width:' + cfg.s + 'px!important;height:' + cfg.s + 'px!important;border-radius:8px!important;background:rgba(20,24,28,.78)!important;color:#fff!important;display:none!important;align-items:center!important;justify-content:center!important;cursor:pointer!important;box-shadow:0 1px 6px rgba(0,0,0,.5)!important;margin:0!important;padding:0!important;border:1px solid rgba(255,255,255,.25)!important;transition:background .12s;';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '22');
+    svg.setAttribute('height', '22');
+    svg.style.cssText = 'display:block!important;pointer-events:none!important;';
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', '#fff');
+    path.setAttribute('stroke-width', '2.4');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    b.appendChild(svg);
+    b._path = path;
+    b.addEventListener('mouseenter', () => { b.style.setProperty('background', 'rgba(224,64,120,.95)', 'important'); });
+    b.addEventListener('mouseleave', () => { b.style.setProperty('background', 'rgba(20,24,28,.78)', 'important'); });
+    // The site must never see this click (it would toggle play, open the post...).
+    ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'contextmenu'].forEach((t) =>
+      b.addEventListener(t, (e) => { e.stopPropagation(); }, true));
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.isTrusted) return;
+      if (win) leaveWindowed();
+      else { const v = btnVideo; if (v && v.isConnected) { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
+      hideBtn();
+      updateBtn();
+    }, true);
+    return b;
+  };
+  let btnVideo = null;
+  let btnRaf = 0;
+  const EXPAND = 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5';
+  const SHRINK = 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5';
+  const hideBtn = () => { if (btn) btn.style.setProperty('display', 'none', 'important'); btnVideo = null; };
+  const updateBtn = () => {
+    btnRaf = 0;
+    if (!document.documentElement || document.fullscreenElement || !cfg.e) return hideBtn();
+    const v = windowedVideo() || videoUnderPointer();
+    const r = v && (isWindowed(v) ? { top: 0, right: innerWidth, left: 0, width: innerWidth, height: innerHeight } : boxOf(v));
+    if (!v || r.width < 200 || r.height < 110 || r.bottom < 0 || r.top > innerHeight) return hideBtn();
+    if (!btn) btn = makeBtn();
+    const home = (win && win.box.parentNode) || document.documentElement;
+    if (!btn.isConnected || (win && btn.parentNode !== home)) { offTop(btn); home.appendChild(btn); }
+    else if (win && home.lastChild !== btn) { offTop(btn); home.appendChild(btn); }
+    btnVideo = v;
+    btn._path.setAttribute('d', isWindowed(v) ? SHRINK : EXPAND);
+    btn.setAttribute('aria-label', isWindowed(v) ? 'Leave windowed fullscreen' : 'Windowed fullscreen');
+    btn.title = isWindowed(v) ? 'Leave windowed fullscreen (F or Esc)' : 'Windowed fullscreen (F)';
+    // Corner, size and margins as in the old extension: 0 top right, 1 top left, 2 bottom right,
+    // 3 bottom left, 4 top center, 5 bottom center, 6 right middle, 7 left middle.
+    const z = cfg.s, H = cfg.h, V = cfg.v;
+    const L = Math.max(r.left, 0), R = Math.min(r.right, innerWidth), T = Math.max(r.top, 0), B = Math.min(r.bottom, innerHeight);
+    const cx = (L + R) / 2 - z / 2 + H, cy = (T + B) / 2 - z / 2 - V;
+    const at = [[T + V, R - H - z], [T + V, L + H], [B - V - z, R - H - z], [B - V - z, L + H], [T + V, cx], [B - V - z, cx], [cy, R - H - z], [cy, L + H]][cfg.p] || [T + V, R - H - z];
+    btn.style.setProperty('width', z + 'px', 'important');
+    btn.style.setProperty('height', z + 'px', 'important');
+    btn.style.setProperty('top', at[0] + 'px', 'important');
+    btn.style.setProperty('left', at[1] + 'px', 'important');
+    btn.style.setProperty('display', 'flex', 'important');
+    // Above the windowed box (and above any top-layer UI the page opened) while windowed.
+    if (isWindowed(v)) toTop(btn); else offTop(btn);
+  };
+  const queueBtn = () => { if (!btnRaf) btnRaf = requestAnimationFrame(updateBtn); };
+  ['mousemove', 'pointermove', 'mouseover', 'scroll', 'resize'].forEach((t) => addEventListener(t, queueBtn, { capture: true, passive: true }));
+  addEventListener('mouseout', (e) => { if (!e.relatedTarget && (mx < 0)) hideBtn(); }, { capture: true, passive: true });
+  setInterval(() => { if (btn && btn.style.display !== 'none') queueBtn(); }, 500);
+
+  // Keyboard shortcuts on every video. Ours run first and X's player never sees them.
   addEventListener(
     'keydown',
     (e) => {
-      if (!e.isTrusted || e.metaKey || e.ctrlKey || e.altKey || isTextField(e.target)) return;
+      if (!e.isTrusted || e.metaKey || e.ctrlKey || e.altKey || isTextField(e.target, e)) return;
       if (document.fullscreenElement) return; // X's native fullscreen: leave the browser's keys alone
       const key = e.key;
       // F is about the video under the cursor and nothing else (or the windowed one, to
       // leave); every other key falls back to the focused or playing video.
-      const v = key === 'f' || key === 'F' ? windowedVideo() || videoUnderPointer() : targetVideo();
+      const v = key === 'f' || key === 'F' ? windowedVideo() || (cfg.e ? videoUnderPointer() : undefined) : targetVideo();
       let handled = false;
+      if (key === 'Escape' && grown.size) {
+        // an iframe of ours is expanded and keyboard focus is out here: tell it to leave
+        grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} });
+      }
+      if (!v && cfg.e && (key === 'f' || key === 'F') && mx >= 0) {
+        // F with the pointer over an iframe that does not have keyboard focus: hand it to that frame
+        const top = document.elementsFromPoint(mx, my)[0];
+        if (top && top.tagName === 'IFRAME' && top.contentWindow) { try { top.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} }
+      }
       if (v) {
         const win = isWindowed(v);
         const seek = (d) => { v.currentTime = Math.min(v.duration || Infinity, Math.max(0, v.currentTime + d)); };
@@ -287,10 +504,9 @@
               if (v.volume === 0) v.volume = 1;
               if (v.paused) v.play().catch(() => {});
             }
-            handled = press(win ? leaveButtonOf(v) : enterButtonOf(v));
-            if (!win) { unrotate(v); setTimeout(() => log('geo', geometry(v)), 300); }
+            handled = win ? leaveWindowed() : enterWindowed(v);
             break;
-          case 'Escape': handled = win && press(leaveButtonOf(v)); break;
+          case 'Escape': handled = win && leaveWindowed(); break;
           case ' ': case 'k': case 'K': if (v.paused) v.play().catch(() => {}); else nativePause.call(v); break;
           case 'j': case 'J': seek(-10); break;
           case 'l': case 'L': seek(10); break;
@@ -347,7 +563,7 @@
   addEventListener(
     'click',
     (e) => {
-      const v = e.target;
+      const v = e.composedPath ? e.composedPath()[0] : e.target; // through shadow roots
       if (!e.isTrusted || !(v instanceof HTMLVideoElement) || !v.controls) return;
       const r = v.getBoundingClientRect();
       if (e.clientY > r.bottom - 48) return; // native control bar
@@ -367,8 +583,8 @@
   let offscreenCheck = 0;
   const pauseOffscreen = () => {
     offscreenCheck = 0;
-    if (document.visibilityState !== 'visible') return;
-    document.querySelectorAll('video').forEach((v) => {
+    if (onYouTube || document.visibilityState !== 'visible') return;
+    allVideos().forEach((v) => {
       if (v.paused || v.ended || isWindowed(v)) return;
       const f = visibleFraction(v);
       if (f < KEEP_VISIBLE) {
@@ -377,8 +593,6 @@
       }
     });
   };
-  // YouTube: never pause on scroll (Alex, 2026-12-05). Its own player and mini-player handle it.
-  const onYouTube = /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname);
   const scheduleOffscreenCheck = (ms) => {
     if (onYouTube) return;
     if (!offscreenCheck) offscreenCheck = setTimeout(pauseOffscreen, ms || 150);
@@ -390,8 +604,7 @@
     'pointerup',
     (e) => {
       if (!e.isTrusted) return;
-      const vs = [...document.querySelectorAll('video')];
-      const hit = vs.some((v) => v === e.target || playerOf(v).contains(e.target));
+      const hit = allVideos().some((v) => within(v, e.target));
       if (!hit) scheduleOffscreenCheck(700);
     },
     true
