@@ -1,5 +1,5 @@
 // Renders the PlayFrame brand + Chrome Web Store art at exact pixel sizes.
-// Run on a Mac with Chrome: node brand/render.js [chrome path]
+// Run on a Mac with Chrome: node brand/render.cjs [chrome path]
 // Captured at 2x and downsampled with sips, so text stays crisp.
 const path = require('path');
 const puppeteer = require(path.join(__dirname, '../test/node_modules/puppeteer-core'));
