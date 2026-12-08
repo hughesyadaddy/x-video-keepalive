@@ -396,6 +396,192 @@
   var installWindowed = () => {
   };
 
+  // src/content/geometry.js
+  var visibleFraction = (v) => {
+    const r = v.getBoundingClientRect();
+    const area = r.width * r.height;
+    if (!area) return 0;
+    let l = Math.max(r.left, 0), t = Math.max(r.top, 0), rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
+    for (let e = upOne(v); e && e !== document.body; e = upOne(e)) {
+      const cs = getComputedStyle(e);
+      if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+      const q = e.getBoundingClientRect();
+      l = Math.max(l, q.left);
+      t = Math.max(t, q.top);
+      rt = Math.min(rt, q.right);
+      b = Math.min(b, q.bottom);
+    }
+    return Math.max(0, rt - l) * Math.max(0, b - t) / area;
+  };
+  var inputWasOnPlayer = (v) => {
+    const player = v.closest(PLAYER);
+    return !player || S.lastInputTarget && player.contains(S.lastInputTarget);
+  };
+  var playerOf = (v) => v.closest(PLAYER) || v;
+  var boxOf = (v) => playerOf(v).getBoundingClientRect();
+  var within = (v, el) => v === el || playerOf(v).contains(el) || hostsOf(v).includes(el);
+
+  // src/content/targeting.js
+  var videoUnderPointer = () => {
+    if (S.mx < 0) return void 0;
+    const vs = allVideos();
+    for (const el of document.elementsFromPoint(S.mx, S.my)) {
+      const v = vs.find((v2) => within(v2, el));
+      if (v) return v;
+    }
+    const top = document.elementsFromPoint(S.mx, S.my)[0];
+    const modal = top && top.closest && top.closest('dialog, [role="dialog"], [aria-modal="true"]');
+    if (modal && !vs.some((v) => modal.contains(v) || within(v, modal))) return void 0;
+    return vs.find((v) => {
+      const r = boxOf(v);
+      return r.width > 0 && S.mx >= r.left && S.mx <= r.right && S.my >= r.top && S.my <= r.bottom;
+    });
+  };
+  var targetVideo = () => {
+    const vs = allVideos();
+    const a = document.activeElement;
+    return windowedVideo() || videoUnderPointer() || vs.find((v) => a && (v.closest(PLAYER) || v).contains(a)) || // Players that focus a wrapper around the <video> (xhamster's does): the
+    // focused element is an ancestor of the video, not inside it.
+    vs.find((v) => a && a !== document.body && a !== document.documentElement && (a.contains(v) || hostsOf(v).includes(a))) || vs.find((v) => !v.paused && visibleFraction(v) >= MIN_VISIBLE);
+  };
+
+  // src/content/button.js
+  var NS = "http://www.w3.org/2000/svg";
+  var makeBtn = () => {
+    const b = document.createElement("div");
+    b.id = "xvk-btn";
+    b.setAttribute("role", "button");
+    b.setAttribute("tabindex", "-1");
+    b.style.cssText = "box-sizing:border-box!important;position:fixed!important;z-index:2147483647!important;width:" + S.cfg.s + "px!important;height:" + S.cfg.s + "px!important;border-radius:8px!important;background:rgba(20,24,28,.78)!important;color:#fff!important;display:none!important;align-items:center!important;justify-content:center!important;cursor:pointer!important;box-shadow:0 1px 6px rgba(0,0,0,.5)!important;margin:0!important;padding:0!important;border:1px solid rgba(255,255,255,.25)!important;transition:background .12s;";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "22");
+    svg.setAttribute("height", "22");
+    svg.style.cssText = "display:block!important;pointer-events:none!important;";
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "#fff");
+    path.setAttribute("stroke-width", "2.4");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(path);
+    b.appendChild(svg);
+    b._path = path;
+    b.addEventListener("mouseenter", () => {
+      b.style.setProperty("background", "rgba(224,64,120,.95)", "important");
+    });
+    b.addEventListener("mouseleave", () => {
+      b.style.setProperty("background", "rgba(20,24,28,.78)", "important");
+    });
+    ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "contextmenu"].forEach((t) => b.addEventListener(t, (e) => {
+      e.stopPropagation();
+    }, true));
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.isTrusted) return;
+      if (S.overlay) closeMedia();
+      else if (S.win) leaveWindowed();
+      else {
+        const v = S.btnVideo;
+        if (v && v.isConnected) {
+          if (v.paused) v.play().catch(() => {
+          });
+          enterWindowed(v);
+        }
+      }
+      hideBtn();
+      updateBtn();
+    }, true);
+    return b;
+  };
+  var btnRaf = 0;
+  var EXPAND = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5";
+  var SHRINK = "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5";
+  var hideBtn = () => {
+    if (S.btn) S.btn.style.setProperty("display", "none", "important");
+    S.btnVideo = null;
+  };
+  var place = (btn, r) => {
+    const z = S.cfg.s, H = S.cfg.h, V = S.cfg.v;
+    const L = Math.max(r.left, 0), R = Math.min(r.right, innerWidth), T = Math.max(r.top, 0), B = Math.min(r.bottom, innerHeight);
+    const cx = (L + R) / 2 - z / 2 + H, cy = (T + B) / 2 - z / 2 - V;
+    const at = [[T + V, R - H - z], [T + V, L + H], [B - V - z, R - H - z], [B - V - z, L + H], [T + V, cx], [B - V - z, cx], [cy, R - H - z], [cy, L + H]][S.cfg.p] || [T + V, R - H - z];
+    btn.style.setProperty("width", z + "px", "important");
+    btn.style.setProperty("height", z + "px", "important");
+    btn.style.setProperty("top", at[0] + "px", "important");
+    btn.style.setProperty("left", at[1] + "px", "important");
+    btn.style.setProperty("display", "flex", "important");
+  };
+  var showShrinkOnMedia = () => {
+    if (!S.cfg.e) return hideBtn();
+    if (!S.btn) S.btn = makeBtn();
+    const btn = S.btn;
+    const home = S.overlay.box;
+    if (btn.parentNode !== home || home.lastChild !== btn) {
+      offTop(btn);
+      home.appendChild(btn);
+    }
+    S.btnVideo = null;
+    btn._path.setAttribute("d", SHRINK);
+    btn.setAttribute("aria-label", "Leave expanded view");
+    btn.title = "Leave expanded view (F or Esc)";
+    place(btn, { top: 0, right: innerWidth, left: 0, bottom: innerHeight });
+    toTop(btn);
+  };
+  var updateBtn = () => {
+    btnRaf = 0;
+    if (!document.documentElement || document.fullscreenElement || !S.cfg.e) return hideBtn();
+    if (S.overlay && !S.win) return showShrinkOnMedia();
+    const v = windowedVideo() || videoUnderPointer();
+    const r = v && (isWindowed(v) ? { top: 0, right: innerWidth, left: 0, width: innerWidth, height: innerHeight } : boxOf(v));
+    if (!v || r.width < 200 || r.height < 110 || r.bottom < 0 || r.top > innerHeight) return hideBtn();
+    if (!S.btn) S.btn = makeBtn();
+    const btn = S.btn;
+    const home = S.win && S.win.box.parentNode || document.documentElement;
+    if (!btn.isConnected || S.win && btn.parentNode !== home) {
+      offTop(btn);
+      home.appendChild(btn);
+    } else if (S.win && home.lastChild !== btn) {
+      offTop(btn);
+      home.appendChild(btn);
+    }
+    S.btnVideo = v;
+    btn._path.setAttribute("d", isWindowed(v) ? SHRINK : EXPAND);
+    btn.setAttribute("aria-label", isWindowed(v) ? "Leave windowed fullscreen" : "Windowed fullscreen");
+    btn.title = isWindowed(v) ? "Leave windowed fullscreen (F or Esc)" : "Windowed fullscreen (F)";
+    const z = S.cfg.s, H = S.cfg.h, V = S.cfg.v;
+    const L = Math.max(r.left, 0), R = Math.min(r.right, innerWidth), T = Math.max(r.top, 0), B = Math.min(r.bottom, innerHeight);
+    const cx = (L + R) / 2 - z / 2 + H, cy = (T + B) / 2 - z / 2 - V;
+    const at = [[T + V, R - H - z], [T + V, L + H], [B - V - z, R - H - z], [B - V - z, L + H], [T + V, cx], [B - V - z, cx], [cy, R - H - z], [cy, L + H]][S.cfg.p] || [T + V, R - H - z];
+    btn.style.setProperty("width", z + "px", "important");
+    btn.style.setProperty("height", z + "px", "important");
+    btn.style.setProperty("top", at[0] + "px", "important");
+    btn.style.setProperty("left", at[1] + "px", "important");
+    btn.style.setProperty("display", "flex", "important");
+    if (isWindowed(v)) toTop(btn);
+    else offTop(btn);
+  };
+  var queueBtn = () => {
+    if (!btnRaf) btnRaf = requestAnimationFrame(updateBtn);
+  };
+  var installButton = () => {
+    document.addEventListener("xvk-config", (e) => {
+      try {
+        Object.assign(S.cfg, JSON.parse(e.detail));
+      } catch (_) {
+      }
+    });
+    document.dispatchEvent(new Event("xvk-hello"));
+    ["mousemove", "pointermove", "mouseover", "scroll", "resize"].forEach((t) => addEventListener(t, queueBtn, { capture: true, passive: true }));
+    addEventListener("mouseout", (e) => {
+      if (!e.relatedTarget && S.mx < 0) hideBtn();
+    }, { capture: true, passive: true });
+    setInterval(() => {
+      if (S.btn && S.btn.style.display !== "none") queueBtn();
+    }, 500);
+  };
+
   // src/content/media.js
   var MIN_W = 240;
   var MIN_H = 160;
@@ -478,57 +664,9 @@
     box.remove();
     if (!S.win) document.documentElement.removeAttribute("data-xvk-windowed");
     restoreScroll(scrolls);
+    hideBtn();
     log("media-leave", {});
     return true;
-  };
-
-  // src/content/geometry.js
-  var visibleFraction = (v) => {
-    const r = v.getBoundingClientRect();
-    const area = r.width * r.height;
-    if (!area) return 0;
-    let l = Math.max(r.left, 0), t = Math.max(r.top, 0), rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
-    for (let e = upOne(v); e && e !== document.body; e = upOne(e)) {
-      const cs = getComputedStyle(e);
-      if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
-      const q = e.getBoundingClientRect();
-      l = Math.max(l, q.left);
-      t = Math.max(t, q.top);
-      rt = Math.min(rt, q.right);
-      b = Math.min(b, q.bottom);
-    }
-    return Math.max(0, rt - l) * Math.max(0, b - t) / area;
-  };
-  var inputWasOnPlayer = (v) => {
-    const player = v.closest(PLAYER);
-    return !player || S.lastInputTarget && player.contains(S.lastInputTarget);
-  };
-  var playerOf = (v) => v.closest(PLAYER) || v;
-  var boxOf = (v) => playerOf(v).getBoundingClientRect();
-  var within = (v, el) => v === el || playerOf(v).contains(el) || hostsOf(v).includes(el);
-
-  // src/content/targeting.js
-  var videoUnderPointer = () => {
-    if (S.mx < 0) return void 0;
-    const vs = allVideos();
-    for (const el of document.elementsFromPoint(S.mx, S.my)) {
-      const v = vs.find((v2) => within(v2, el));
-      if (v) return v;
-    }
-    const top = document.elementsFromPoint(S.mx, S.my)[0];
-    const modal = top && top.closest && top.closest('dialog, [role="dialog"], [aria-modal="true"]');
-    if (modal && !vs.some((v) => modal.contains(v) || within(v, modal))) return void 0;
-    return vs.find((v) => {
-      const r = boxOf(v);
-      return r.width > 0 && S.mx >= r.left && S.mx <= r.right && S.my >= r.top && S.my <= r.bottom;
-    });
-  };
-  var targetVideo = () => {
-    const vs = allVideos();
-    const a = document.activeElement;
-    return windowedVideo() || videoUnderPointer() || vs.find((v) => a && (v.closest(PLAYER) || v).contains(a)) || // Players that focus a wrapper around the <video> (xhamster's does): the
-    // focused element is an ancestor of the video, not inside it.
-    vs.find((v) => a && a !== document.body && a !== document.documentElement && (a.contains(v) || hostsOf(v).includes(a))) || vs.find((v) => !v.paused && visibleFraction(v) >= MIN_VISIBLE);
   };
 
   // src/content/frames.js
@@ -716,143 +854,6 @@
     }).observe(document, { childList: true, subtree: true });
     setInterval(() => watchVideos(false), 1500);
     setInterval(soloSweep, 700);
-  };
-
-  // src/content/button.js
-  var NS = "http://www.w3.org/2000/svg";
-  var makeBtn = () => {
-    const b = document.createElement("div");
-    b.id = "xvk-btn";
-    b.setAttribute("role", "button");
-    b.setAttribute("tabindex", "-1");
-    b.style.cssText = "box-sizing:border-box!important;position:fixed!important;z-index:2147483647!important;width:" + S.cfg.s + "px!important;height:" + S.cfg.s + "px!important;border-radius:8px!important;background:rgba(20,24,28,.78)!important;color:#fff!important;display:none!important;align-items:center!important;justify-content:center!important;cursor:pointer!important;box-shadow:0 1px 6px rgba(0,0,0,.5)!important;margin:0!important;padding:0!important;border:1px solid rgba(255,255,255,.25)!important;transition:background .12s;";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "22");
-    svg.setAttribute("height", "22");
-    svg.style.cssText = "display:block!important;pointer-events:none!important;";
-    const path = document.createElementNS(NS, "path");
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", "#fff");
-    path.setAttribute("stroke-width", "2.4");
-    path.setAttribute("stroke-linecap", "round");
-    path.setAttribute("stroke-linejoin", "round");
-    svg.appendChild(path);
-    b.appendChild(svg);
-    b._path = path;
-    b.addEventListener("mouseenter", () => {
-      b.style.setProperty("background", "rgba(224,64,120,.95)", "important");
-    });
-    b.addEventListener("mouseleave", () => {
-      b.style.setProperty("background", "rgba(20,24,28,.78)", "important");
-    });
-    ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "contextmenu"].forEach((t) => b.addEventListener(t, (e) => {
-      e.stopPropagation();
-    }, true));
-    b.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (!e.isTrusted) return;
-      if (S.overlay) closeMedia();
-      else if (S.win) leaveWindowed();
-      else {
-        const v = S.btnVideo;
-        if (v && v.isConnected) {
-          if (v.paused) v.play().catch(() => {
-          });
-          enterWindowed(v);
-        }
-      }
-      hideBtn();
-      updateBtn();
-    }, true);
-    return b;
-  };
-  var btnRaf = 0;
-  var EXPAND = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5";
-  var SHRINK = "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5";
-  var hideBtn = () => {
-    if (S.btn) S.btn.style.setProperty("display", "none", "important");
-    S.btnVideo = null;
-  };
-  var place = (btn, r) => {
-    const z = S.cfg.s, H = S.cfg.h, V = S.cfg.v;
-    const L = Math.max(r.left, 0), R = Math.min(r.right, innerWidth), T = Math.max(r.top, 0), B = Math.min(r.bottom, innerHeight);
-    const cx = (L + R) / 2 - z / 2 + H, cy = (T + B) / 2 - z / 2 - V;
-    const at = [[T + V, R - H - z], [T + V, L + H], [B - V - z, R - H - z], [B - V - z, L + H], [T + V, cx], [B - V - z, cx], [cy, R - H - z], [cy, L + H]][S.cfg.p] || [T + V, R - H - z];
-    btn.style.setProperty("width", z + "px", "important");
-    btn.style.setProperty("height", z + "px", "important");
-    btn.style.setProperty("top", at[0] + "px", "important");
-    btn.style.setProperty("left", at[1] + "px", "important");
-    btn.style.setProperty("display", "flex", "important");
-  };
-  var showShrinkOnMedia = () => {
-    if (!S.cfg.e) return hideBtn();
-    if (!S.btn) S.btn = makeBtn();
-    const btn = S.btn;
-    const home = S.overlay.box;
-    if (btn.parentNode !== home || home.lastChild !== btn) {
-      offTop(btn);
-      home.appendChild(btn);
-    }
-    S.btnVideo = null;
-    btn._path.setAttribute("d", SHRINK);
-    btn.setAttribute("aria-label", "Leave expanded view");
-    btn.title = "Leave expanded view (F or Esc)";
-    place(btn, { top: 0, right: innerWidth, left: 0, bottom: innerHeight });
-    toTop(btn);
-  };
-  var updateBtn = () => {
-    btnRaf = 0;
-    if (!document.documentElement || document.fullscreenElement || !S.cfg.e) return hideBtn();
-    if (S.overlay && !S.win) return showShrinkOnMedia();
-    const v = windowedVideo() || videoUnderPointer();
-    const r = v && (isWindowed(v) ? { top: 0, right: innerWidth, left: 0, width: innerWidth, height: innerHeight } : boxOf(v));
-    if (!v || r.width < 200 || r.height < 110 || r.bottom < 0 || r.top > innerHeight) return hideBtn();
-    if (!S.btn) S.btn = makeBtn();
-    const btn = S.btn;
-    const home = S.win && S.win.box.parentNode || document.documentElement;
-    if (!btn.isConnected || S.win && btn.parentNode !== home) {
-      offTop(btn);
-      home.appendChild(btn);
-    } else if (S.win && home.lastChild !== btn) {
-      offTop(btn);
-      home.appendChild(btn);
-    }
-    S.btnVideo = v;
-    btn._path.setAttribute("d", isWindowed(v) ? SHRINK : EXPAND);
-    btn.setAttribute("aria-label", isWindowed(v) ? "Leave windowed fullscreen" : "Windowed fullscreen");
-    btn.title = isWindowed(v) ? "Leave windowed fullscreen (F or Esc)" : "Windowed fullscreen (F)";
-    const z = S.cfg.s, H = S.cfg.h, V = S.cfg.v;
-    const L = Math.max(r.left, 0), R = Math.min(r.right, innerWidth), T = Math.max(r.top, 0), B = Math.min(r.bottom, innerHeight);
-    const cx = (L + R) / 2 - z / 2 + H, cy = (T + B) / 2 - z / 2 - V;
-    const at = [[T + V, R - H - z], [T + V, L + H], [B - V - z, R - H - z], [B - V - z, L + H], [T + V, cx], [B - V - z, cx], [cy, R - H - z], [cy, L + H]][S.cfg.p] || [T + V, R - H - z];
-    btn.style.setProperty("width", z + "px", "important");
-    btn.style.setProperty("height", z + "px", "important");
-    btn.style.setProperty("top", at[0] + "px", "important");
-    btn.style.setProperty("left", at[1] + "px", "important");
-    btn.style.setProperty("display", "flex", "important");
-    if (isWindowed(v)) toTop(btn);
-    else offTop(btn);
-  };
-  var queueBtn = () => {
-    if (!btnRaf) btnRaf = requestAnimationFrame(updateBtn);
-  };
-  var installButton = () => {
-    document.addEventListener("xvk-config", (e) => {
-      try {
-        Object.assign(S.cfg, JSON.parse(e.detail));
-      } catch (_) {
-      }
-    });
-    document.dispatchEvent(new Event("xvk-hello"));
-    ["mousemove", "pointermove", "mouseover", "scroll", "resize"].forEach((t) => addEventListener(t, queueBtn, { capture: true, passive: true }));
-    addEventListener("mouseout", (e) => {
-      if (!e.relatedTarget && S.mx < 0) hideBtn();
-    }, { capture: true, passive: true });
-    setInterval(() => {
-      if (S.btn && S.btn.style.display !== "none") queueBtn();
-    }, 500);
   };
 
   // src/content/offscreen.js
