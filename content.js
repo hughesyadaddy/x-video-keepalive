@@ -380,7 +380,12 @@
       if (watched.has(v)) continue;
       watched.add(v);
       try { io && io.observe(v); } catch (_) {}
-      v.addEventListener('playing', () => { playedAt.set(v, performance.now()); onPlay({ target: v }); }, true);
+      v.addEventListener('playing', () => {
+        // X's re-mounted copy right after F/Esc is never the one you want: it must not become the keeper.
+        if (settle.video && v !== settle.video && performance.now() < settle.until && settle.video.isConnected) return;
+        playedAt.set(v, performance.now());
+        onPlay({ target: v });
+      }, true);
     }
   };
   watchVideos(true);
@@ -428,7 +433,22 @@
       const m = el.closest ? el.closest('img,picture,canvas') : null;
       if (m && expandable(m)) return m;
     }
-    return undefined;
+    // Feeds lay a link or a click-catcher over the picture, so the picture is not in the hit
+    // test at all. Take the biggest picture whose box holds the pointer, as long as what is on top
+    // is not a dialog or menu that has nothing to do with it.
+    const top = stack[0];
+    if (top && top.closest && top.closest('dialog,[role="dialog"],[aria-modal="true"],[role="menu"],nav,header')) return undefined;
+    let best, area = 0;
+    const hosts = [document, ...[...roots].filter((r) => r.host && r.host.isConnected)];
+    for (const root of hosts) {
+      for (const m of root.querySelectorAll('img,picture,canvas')) {
+        const r = m.getBoundingClientRect();
+        if (mx < r.left || mx > r.right || my < r.top || my > r.bottom) continue;
+        if (r.width * r.height <= area || !expandable(m)) continue;
+        best = m; area = r.width * r.height;
+      }
+    }
+    return best;
   };
   const openMedia = (el) => {
     if (win || overlay || !el || !document.documentElement) return false;
@@ -466,13 +486,25 @@
     log('media-leave', {});
     return true;
   };
-  // A page element that opens its own top-layer popover after us would paint over the box, so
-  // ours goes back on top while it is open.
+  // Anything the page puts in the top layer after our box paints over it (Reddit's header and
+  // menus do). Whenever a new top-layer element appears, our box is shown again, which moves it
+  // back to the very top without touching the video inside.
+  const seenTop = new WeakSet();
   setInterval(() => {
     const b = (win && win.box) || (overlay && overlay.box);
     if (!b || !b.isConnected) return;
-    try { if (!b.matches(':popover-open')) toTop(b); } catch (_) {}
-  }, 400);
+    let fresh = false;
+    try {
+      if (!b.matches(':popover-open')) { toTop(b); fresh = true; }
+      const others = [...document.querySelectorAll(':popover-open, dialog:modal')].filter((e) => e !== b && !b.contains(e) && e !== btn);
+      for (const o of others) if (!seenTop.has(o)) { seenTop.add(o); fresh = true; }
+      if (fresh) {
+        offTop(b);
+        toTop(b);
+        if (btn && btn.isConnected && btn.matches(':popover-open')) { offTop(btn); toTop(btn); }
+      }
+    } catch (_) {}
+  }, 300);
 
   // How much of the video can actually be seen: clipped by the viewport and by every
   // ancestor that clips overflow. X's media viewer slides its videos sideways inside a

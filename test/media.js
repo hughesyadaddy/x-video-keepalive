@@ -64,6 +64,25 @@ const center = (page, id) => page.$eval('#' + id, (e) => { const r = e.getBoundi
   await sleep(300);
   check('F over a round 64px profile picture does nothing', !(await state(page)).on, await state(page));
 
+  // 2c. a link laid over the picture (Reddit, X feeds) must not stop F.
+  await page.evaluate(() => document.getElementById('covered').scrollIntoView({ block: 'center' }));
+  await sleep(300);
+  c = await center(page, 'covered');
+  await page.mouse.move(c.x, c.y);
+  await sleep(200);
+  await page.keyboard.press('f');
+  await sleep(400);
+  s = await state(page);
+  check('F works on a picture covered by a link', s.on && s.tag === 'IMG', s);
+  // the site opens its own top-layer header after we expanded: ours must end up on top
+  await page.evaluate(() => document.getElementById('pop').showPopover());
+  await sleep(900);
+  const topEl = await page.evaluate(() => { const e = document.elementFromPoint(700, 20); return e && (e.id || e.tagName); });
+  check('a header the page opens later does not paint over the expanded picture', topEl !== 'pop', topEl);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  await page.evaluate(() => document.getElementById('pop').hidePopover());
+
   // 3. over empty page, F does nothing.
   await page.mouse.move(5, 5);
   await sleep(200);
