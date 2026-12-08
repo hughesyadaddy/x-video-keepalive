@@ -920,7 +920,27 @@
   var back10 = (v) => seek(v, -10);
   var fwd10 = (v) => seek(v, 10);
   var mute = (v) => {
-    v.muted = !v.muted;
+    if (!v.muted && v.volume > 0) {
+      if (v.volume > 0) v.dataset.xvkVol = String(v.volume);
+      v.muted = true;
+      return;
+    }
+    const want = Number(v.dataset.xvkVol) || 1;
+    v.muted = false;
+    if (!(v.volume > 0)) v.volume = want;
+    if (v.xvkHold) return;
+    v.xvkHold = true;
+    const until = performance.now() + 400;
+    const hold = () => {
+      if (performance.now() > until) {
+        v.removeEventListener("volumechange", hold);
+        v.xvkHold = false;
+        return;
+      }
+      if (v.muted) v.muted = false;
+      if (!(v.volume > 0)) v.volume = want;
+    };
+    v.addEventListener("volumechange", hold);
   };
   var TABLE = {
     f: fullscreen,

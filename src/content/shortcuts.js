@@ -24,7 +24,32 @@ const escape = (v, key, ctx) => (ctx.win ? leaveWindowed() : closeMedia());
 const playPause = (v) => { if (v.paused) v.play().catch(() => {}); else nativePause.call(v); };
 const back10 = (v) => seek(v, -10);
 const fwd10 = (v) => seek(v, 10);
-const mute = (v) => { v.muted = !v.muted; };
+// M makes the video audible, not just "not muted": players mute either with muted=true or a
+// volume of 0, and X re-asserts muted right after a key press, so restore the last real volume
+// and hold it for a moment against the site's own handler.
+const mute = (v) => {
+  if (!v.muted && v.volume > 0) {
+    if (v.volume > 0) v.dataset.xvkVol = String(v.volume);
+    v.muted = true;
+    return;
+  }
+  const want = Number(v.dataset.xvkVol) || 1;
+  v.muted = false;
+  if (!(v.volume > 0)) v.volume = want;
+  if (v.xvkHold) return;
+  v.xvkHold = true;
+  const until = performance.now() + 400;
+  const hold = () => {
+    if (performance.now() > until) {
+      v.removeEventListener('volumechange', hold);
+      v.xvkHold = false;
+      return;
+    }
+    if (v.muted) v.muted = false;
+    if (!(v.volume > 0)) v.volume = want;
+  };
+  v.addEventListener('volumechange', hold);
+};
 
 const TABLE = {
   f: fullscreen, F: fullscreen,
