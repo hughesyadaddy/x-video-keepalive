@@ -137,7 +137,9 @@
     } else if (d.xvk === 'key' && e.source === window.parent && d.key === 'Escape') {
       if (win) leaveWindowed(); else if (overlay) closeMedia(); else grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key: 'Escape' }, '*'); } catch (_) {} });
     } else if (d.xvk === 'key' && e.source === window.parent && (d.key === 'f' || d.key === 'F')) {
-      const v = windowedVideo() || videoUnderPointer();
+      // The page laid its own link over this frame, so no pointer event ever reached us here:
+      // fall back to the video that is playing or focused inside the frame.
+      const v = windowedVideo() || videoUnderPointer() || targetVideo();
       if (v) { if (isWindowed(v)) leaveWindowed(); else { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
     }
   });
