@@ -20,6 +20,10 @@
   const BOX_ID = 'xvk-windowed';
   const PLAYER = '[data-testid="videoPlayer"]';
 
+  // YouTube never pauses on scroll (Alex, 2026-12-05). Its own player and mini-player handle
+  // it: no scroll, carousel or button check pauses anything on any YouTube host or embed.
+  const onYouTube = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(location.hostname);
+
   // Debug trail, readable as window.__xvkLog in DevTools. Last 300 entries.
   const LOG = (window.__xvkLog = []);
   const log = (e, o) => {
@@ -260,10 +264,11 @@
       const yours = performance.now() - lastInputAt < INPUT_BEFORE_PLAY_MS;
       if (yours) ownedAt.set(v, performance.now());
       // One video at a time: a video that starts playing pauses every other one still
-      // playing (X's media viewer keeps a side-panel video and the previous slide going).
+      // playing. On X that matters most (its media viewer keeps a side-panel video and the
+      // previous slide going), and the old extension did it on every site.
       // The one exception: a video that started on its own (autoplay) never stops one you
       // started, or the windowed one.
-      if (onX) allVideos().forEach((o) => {
+      allVideos().forEach((o) => {
         if (o === v || o.paused || o.ended) return;
         if (!yours && (ownedAt.has(o) || isWindowed(o))) return;
         log('solo', { paused: tag(o), ct: +o.currentTime.toFixed(1), yours });
@@ -549,9 +554,9 @@
   let offscreenCheck = 0;
   const pauseOffscreen = () => {
     offscreenCheck = 0;
-    if (document.visibilityState !== 'visible') return;
+    if (onYouTube || document.visibilityState !== 'visible') return;
     allVideos().forEach((v) => {
-      if (v.paused || v.ended || isWindowed(v) || !ownedAt.has(v)) return; // autoplayed videos are the site's business
+      if (v.paused || v.ended || isWindowed(v)) return;
       const f = visibleFraction(v);
       if (f < KEEP_VISIBLE) {
         log('offscreen', { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1) });
@@ -559,8 +564,6 @@
       }
     });
   };
-  // YouTube: never pause on scroll (Alex, 2026-12-05). Its own player and mini-player handle it.
-  const onYouTube = /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname);
   const scheduleOffscreenCheck = (ms) => {
     if (onYouTube) return;
     if (!offscreenCheck) offscreenCheck = setTimeout(pauseOffscreen, ms || 150);

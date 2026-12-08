@@ -12,11 +12,11 @@ tracking, no permissions.
   else the one you started: `Space`/`K` play-pause, `J`/`L` back/forward 10s, `←`/`→` 5s,
   `0`-`9` jump to 0-90%, `Home`/`End`, `↑`/`↓` volume, `M` mute, `<`/`>` speed, `,`/`.` frame
   step while paused.
-- **One video at a time.** Starting a video pauses the others, but an autoplay never stops one
-  you started.
+- **One video at a time.** Starting any video pauses the others, on every site, but an autoplay
+  never stops one you started.
 - **Tidy scrolling.** A playing video that goes more than 20% off screen is paused, whether you
-  scrolled it away or swiped to the next item in a carousel. Not on YouTube, which handles its
-  own mini-player. Switching tabs never pauses anything.
+  scrolled it away or swiped to the next item in a carousel. Never on YouTube, on any YouTube
+  host or embed, which handles its own mini-player. Switching tabs never pauses anything.
 - Click a video's picture to play or pause it.
 
 It collects nothing: see [PRIVACY.md](PRIVACY.md).
@@ -28,6 +28,8 @@ From the Chrome Web Store (link goes here once it is live), or from source:
 1. `chrome://extensions` → turn on **Developer mode**.
 2. **Load unpacked** → pick this folder.
 3. Reload any open tabs.
+
+Everything the two extensions Lokeyframe replaces used to do, and where it lives now: [PARITY.md](PARITY.md).
 
 ## Testing
 
