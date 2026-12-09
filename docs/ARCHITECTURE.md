@@ -45,4 +45,4 @@ Order of `install*` calls in `index.js` must match the order the old file regist
 
 ## Tests
 
-Each suite in `test/` loads the built `content.js` (or the `--force-x` build). `npm test` runs `test/runall.sh`. Pure helpers (`visibleFraction` maths, `expandable`, `resolve` in the bridge) get plain Node unit tests under `test/unit/` with a tiny DOM stub, no browser.
+Each suite in `test/` loads the built `content.js` (or the `--force-x` build). `npm test` runs `test/runall.sh` (headless, offline). `test/real-redgifs-click.js <gifId>` is the one live-network check: it loads a real RedGifs embed and asserts click-to-play toggling. Emulate focus (`Emulation.setFocusEmulationEnabled`) in any such page test, because an unfocused headless page has every `play()` undone by Chrome itself, with or without the extension. Pure helpers (`visibleFraction` maths, `expandable`, `resolve` in the bridge) get plain Node unit tests under `test/unit/` with a tiny DOM stub, no browser.
