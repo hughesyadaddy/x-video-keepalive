@@ -30,13 +30,22 @@ export const saveScroll = (v) => {
   for (let n = upOne(v); n; n = upOne(n)) if (n.scrollTop || n.scrollLeft) list.push([n, n.scrollLeft, n.scrollTop]);
   return list;
 };
+// The site re-renders around the video for a while after it comes back (X remounts its player, Reddit re-lays the card out), and
+// a late layout change drags the page up. Keep putting the position back for a short while, until you scroll or press a key yourself.
+let holdTimer = 0;
+const dropHold = () => { clearInterval(holdTimer); holdTimer = 0; ['wheel', 'touchstart', 'mousedown', 'keydown'].forEach((t) => removeEventListener(t, dropHold, true)); };
 export const restoreScroll = (list) => {
   const put = () => {
     for (const [el, x, y] of list) {
-      if (el === window) { if (scrollX !== x || scrollY !== y) scrollTo(x, y); }
+      if (el === window) { if (scrollX !== x || scrollY !== y) scrollTo({ left: x, top: y, behavior: 'instant' }); }
       else if (el.isConnected && (el.scrollLeft !== x || el.scrollTop !== y)) { el.scrollLeft = x; el.scrollTop = y; }
     }
   };
   put();
   requestAnimationFrame(() => { put(); setTimeout(put, 120); });
+  dropHold();
+  const until = performance.now() + 2000;
+  holdTimer = setInterval(() => { if (performance.now() > until) dropHold(); else put(); }, 60);
+  // Listeners go on after the key that left windowed has finished (its keyup), so that key does not cancel the hold.
+  setTimeout(() => { if (holdTimer) ['wheel', 'touchstart', 'mousedown', 'keydown'].forEach((t) => addEventListener(t, (e) => { if (e.isTrusted) dropHold(); }, { capture: true, passive: true, once: true })); }, 250);
 };

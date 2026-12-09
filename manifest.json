@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PlayFrame — Windowed Fullscreen & X Keep Alive",
   "short_name": "PlayFrame",
-  "version": "2.10.10",
+  "version": "2.10.11",
   "description": "Stop X videos from randomly pausing. Enjoy windowed fullscreen, YouTube-style shortcuts, and smarter playback across the web.",
   "minimum_chrome_version": "111",
   "icons": {

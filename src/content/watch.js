@@ -5,7 +5,7 @@ import { log, tag } from './log.js';
 import { roots, scanRoots } from './shadow.js';
 import { visibleFraction } from './geometry.js';
 import { isWindowed, windowedVideo } from './windowed.js';
-import { settling, onPlay } from './ownership.js';
+import { settling, onPlay, ownedAt } from './ownership.js';
 import { tellHasVideo } from './frames.js';
 import { autoplayBlockedNow } from './autoplay.js';
 
@@ -34,6 +34,9 @@ export const soloSweep = () => {
   if (!k) return;
   for (const v of known()) {
     if (v === k || !isPlaying(v) || isWindowed(v)) continue;
+    // A video you started keeps playing when another one starts on its own (X autoplays the next card); only a video you
+    // start yourself takes over, and that is the play handler's job. The sweep only tidies videos nobody asked for.
+    if (ownedAt.has(v) && !ownedAt.has(k)) continue;
     log('solo', { paused: tag(v), ct: +v.currentTime.toFixed(1), how: 'sweep' });
     nativePause.call(v);
   }
@@ -50,8 +53,12 @@ const io = 'IntersectionObserver' in window
   ? new IntersectionObserver((entries) => {
       for (const en of entries) {
         const v = en.target;
+        const before = ratio.get(v);
         ratio.set(v, en.intersectionRatio);
         if (!isPlaying(v)) continue;
+        // Only a video that is moving away is paused: one you started while it was half on screen (or taller than the window,
+        // so never 80% visible) stays playing until you scroll it further out, as in 1.7.7.
+        if (before === undefined || en.intersectionRatio >= before) continue;
         pauseIfOffscreen(v, Math.min(en.intersectionRatio, visibleFraction(v)));
       }
     }, { threshold: [0, 0.05, 0.2, 0.5, 0.79, 1] })
@@ -76,7 +83,7 @@ export const watchVideos = (deep) => {
       playedAt.set(v, performance.now());
       onPlay({ target: v });
       // A video that starts playing while it is out of sight (an autoplay the site fires early) is paused again.
-      pauseIfOffscreen(v, Math.min(ratio.has(v) ? ratio.get(v) : 1, visibleFraction(v)));
+      if (!ownedAt.has(v)) pauseIfOffscreen(v, Math.min(ratio.has(v) ? ratio.get(v) : 1, visibleFraction(v)));
     }, true);
   }
 };

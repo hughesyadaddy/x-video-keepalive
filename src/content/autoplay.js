@@ -8,13 +8,19 @@ import { log, tag } from './log.js';
 import { allVideos } from './shadow.js';
 import { within, boxOf } from './geometry.js';
 import { videoUnderPointer, targetVideo } from './targeting.js';
+import { S } from './state.js';
 
-const ALLOW_MS = 2500; // a click or key this long before play() = you asked for it
+const ALLOW_MS = 12000; // a click or key on the video this long before play() = you asked for it (a player starts a stream a few seconds after the click)
 const allowAt = new WeakMap(); // video -> time you asked it to play
 
 // X and YouTube are left alone: both autoplay by design and X's player is the site we exist for.
 export const autoplayBlocked = () => !onX && !onYouTube;
-const allowed = (v) => performance.now() - (allowAt.get(v) || -1e9) < ALLOW_MS;
+// A play asked for by a control of the page's own (the player's play/pause button, a card's play overlay, a volume icon):
+// the last thing you clicked or pressed here was that control. Anything else the page starts on its own, with no input,
+// is still autoplay. (Chrome's own userActivation flag is not usable: a page you opened by a click reports it as active.)
+const isControl = (t) => { try { return !!(t && t.closest && t.closest('button, [role="button"], a[href], input[type="button"], input[type="submit"], [aria-label*="lay"]')); } catch (_) { return false; } };
+const allowedByInput = () => performance.now() - S.lastInputAt < ALLOW_MS && isControl(S.lastInputTarget);
+const allowed = (v) => performance.now() - (allowAt.get(v) || -1e9) < ALLOW_MS || allowedByInput();
 // A video you are watching plays on: a blocked check happens only when something asks it to play.
 export const autoplayBlockedNow = (v) => autoplayBlocked() && !allowed(v);
 export const allowPlay = (v) => { if (v) allowAt.set(v, performance.now()); };
@@ -24,14 +30,20 @@ export const allowPlay = (v) => { if (v) allowAt.set(v, performance.now()); };
 export const playOrMuted = (v) => {
   if (!v) return;
   allowPlay(v);
-  try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
-  setTimeout(() => {
+  // Muted only when the browser says no (NotAllowedError: no click inside this frame yet). A video that is merely slow to
+  // start, or that the site paused again, keeps its sound: forcing mute on every unstarted play silenced videos that were
+  // only buffering.
+  const mutedPlay = () => {
     if (!v.isConnected || !v.paused || v.ended) return;
     v.muted = true;
     allowPlay(v);
     try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
     log('play-muted', { tag: tag(v), ct: +v.currentTime.toFixed(1) });
-  }, 300);
+  };
+  try {
+    const p = v.play();
+    if (p && p.catch) p.catch((e) => { if (e && e.name === 'NotAllowedError') mutedPlay(); });
+  } catch (e) { if (e && e.name === 'NotAllowedError') mutedPlay(); }
 };
 
 // The pointer is over a video (or its player box) with something else laid on top of it, which is

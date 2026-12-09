@@ -177,11 +177,17 @@
     for (let n = upOne(v); n; n = upOne(n)) if (n.scrollTop || n.scrollLeft) list.push([n, n.scrollLeft, n.scrollTop]);
     return list;
   };
+  var holdTimer = 0;
+  var dropHold = () => {
+    clearInterval(holdTimer);
+    holdTimer = 0;
+    ["wheel", "touchstart", "mousedown", "keydown"].forEach((t) => removeEventListener(t, dropHold, true));
+  };
   var restoreScroll = (list) => {
     const put = () => {
       for (const [el, x, y] of list) {
         if (el === window) {
-          if (scrollX !== x || scrollY !== y) scrollTo(x, y);
+          if (scrollX !== x || scrollY !== y) scrollTo({ left: x, top: y, behavior: "instant" });
         } else if (el.isConnected && (el.scrollLeft !== x || el.scrollTop !== y)) {
           el.scrollLeft = x;
           el.scrollTop = y;
@@ -193,6 +199,17 @@
       put();
       setTimeout(put, 120);
     });
+    dropHold();
+    const until = performance.now() + 2e3;
+    holdTimer = setInterval(() => {
+      if (performance.now() > until) dropHold();
+      else put();
+    }, 60);
+    setTimeout(() => {
+      if (holdTimer) ["wheel", "touchstart", "mousedown", "keydown"].forEach((t) => addEventListener(t, (e) => {
+        if (e.isTrusted) dropHold();
+      }, { capture: true, passive: true, once: true }));
+    }, 250);
   };
 
   // src/content/toplayer.js
@@ -293,10 +310,12 @@
     const top = document.elementsFromPoint(S.mx, S.my)[0];
     const modal = top && top.closest && top.closest('dialog, [role="dialog"], [aria-modal="true"]');
     if (modal && !vs.some((v) => modal.contains(v) || within(v, modal))) return void 0;
-    return vs.find((v) => {
+    const under = vs.filter((v) => {
       const r = boxOf(v);
-      return r.width > 0 && S.mx >= r.left && S.mx <= r.right && S.my >= r.top && S.my <= r.bottom;
+      return r.width > 0 && S.mx >= r.left && S.mx <= r.right && S.my >= r.top && S.my <= r.bottom && visibleFraction(v) > 0;
     });
+    under.sort((a, b) => visibleFraction(b) - visibleFraction(a));
+    return under[0];
   };
   var targetVideo = () => {
     const vs = allVideos();
@@ -307,10 +326,18 @@
   };
 
   // src/content/autoplay.js
-  var ALLOW_MS = 2500;
+  var ALLOW_MS = 12e3;
   var allowAt = /* @__PURE__ */ new WeakMap();
   var autoplayBlocked = () => !onX && !onYouTube;
-  var allowed = (v) => performance.now() - (allowAt.get(v) || -1e9) < ALLOW_MS;
+  var isControl = (t) => {
+    try {
+      return !!(t && t.closest && t.closest('button, [role="button"], a[href], input[type="button"], input[type="submit"], [aria-label*="lay"]'));
+    } catch (_) {
+      return false;
+    }
+  };
+  var allowedByInput = () => performance.now() - S.lastInputAt < ALLOW_MS && isControl(S.lastInputTarget);
+  var allowed = (v) => performance.now() - (allowAt.get(v) || -1e9) < ALLOW_MS || allowedByInput();
   var autoplayBlockedNow = (v) => autoplayBlocked() && !allowed(v);
   var allowPlay = (v) => {
     if (v) allowAt.set(v, performance.now());
@@ -318,13 +345,7 @@
   var playOrMuted = (v) => {
     if (!v) return;
     allowPlay(v);
-    try {
-      const p = v.play();
-      if (p && p.catch) p.catch(() => {
-      });
-    } catch (_) {
-    }
-    setTimeout(() => {
+    const mutedPlay = () => {
       if (!v.isConnected || !v.paused || v.ended) return;
       v.muted = true;
       allowPlay(v);
@@ -335,7 +356,15 @@
       } catch (_) {
       }
       log2("play-muted", { tag: tag(v), ct: +v.currentTime.toFixed(1) });
-    }, 300);
+    };
+    try {
+      const p = v.play();
+      if (p && p.catch) p.catch((e) => {
+        if (e && e.name === "NotAllowedError") mutedPlay();
+      });
+    } catch (e) {
+      if (e && e.name === "NotAllowedError") mutedPlay();
+    }
   };
   var videoAt = (x, y) => {
     const vs = allVideos();
@@ -497,6 +526,7 @@
         if (h.tries.length > 3 && !h.want.muted) {
           h.asking = false;
           h.want.muted = true;
+          h.autoMuted = true;
           v.muted = true;
           log2("play-muted", { tag: tag(v), ct: +v.currentTime.toFixed(1), how: "hold-loop" });
         }
@@ -504,10 +534,11 @@
         const back = () => {
           h.asking = false;
         };
-        const refused = () => {
+        const refused = (e2) => {
           back();
-          if (v.xvkHold !== h || h.want.muted) return;
+          if (v.xvkHold !== h || h.want.muted || !(e2 && e2.name === "NotAllowedError")) return;
           h.want.muted = true;
+          h.autoMuted = true;
           v.muted = true;
           allowPlay(v);
           log2("play-muted", { tag: tag(v), ct: +v.currentTime.toFixed(1), how: "hold" });
@@ -518,8 +549,8 @@
           const p = v.play();
           if (p && p.then) p.then(back, refused);
           else back();
-        } catch (_) {
-          refused();
+        } catch (e2) {
+          refused(e2);
         }
       }
     };
@@ -1139,6 +1170,7 @@
     if (!k) return;
     for (const v of known()) {
       if (v === k || !isPlaying(v) || isWindowed(v)) continue;
+      if (ownedAt.has(v) && !ownedAt.has(k)) continue;
       log2("solo", { paused: tag(v), ct: +v.currentTime.toFixed(1), how: "sweep" });
       nativePause.call(v);
     }
@@ -1154,8 +1186,10 @@
   var io = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
     for (const en of entries) {
       const v = en.target;
+      const before = ratio.get(v);
       ratio.set(v, en.intersectionRatio);
       if (!isPlaying(v)) continue;
+      if (before === void 0 || en.intersectionRatio >= before) continue;
       pauseIfOffscreen(v, Math.min(en.intersectionRatio, visibleFraction(v)));
     }
   }, { threshold: [0, 0.05, 0.2, 0.5, 0.79, 1] }) : null;
@@ -1181,7 +1215,7 @@
         if (autoplayBlockedNow(v)) return;
         playedAt.set(v, performance.now());
         onPlay({ target: v });
-        pauseIfOffscreen(v, Math.min(ratio.has(v) ? ratio.get(v) : 1, visibleFraction(v)));
+        if (!ownedAt.has(v)) pauseIfOffscreen(v, Math.min(ratio.has(v) ? ratio.get(v) : 1, visibleFraction(v)));
       }, true);
     }
   };

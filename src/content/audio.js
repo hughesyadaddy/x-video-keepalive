@@ -4,6 +4,8 @@
 // user made last is held for a moment: the next press replaces the target and the window keeps
 // running, so M pressed just after F is still enforced through X's remount.
 const HOLD_MS = 350; // after M: beats the re-mute that follows the key press
+// You have clicked or pressed a key inside this frame since it loaded: the browser allows it sound from then on.
+const ALIVE = () => S.lastInputAt > 0;
 export const EXPAND_HOLD_MS = Infinity; // after F: for as long as it is expanded (X remounts and mutes it, the card re-renders and pauses it); leaving or your own pause ends it
 import { S } from './state.js';
 import { inputWasOnPlayer } from './geometry.js';
@@ -53,19 +55,22 @@ export const holdAudible = (v, audible, ms, watchVol = false, play = false) => {
       const now = performance.now();
       h.tries = (h.tries || []).filter((t) => now - t < 1500);
       h.tries.push(now);
-      if (h.tries.length > 3 && !h.want.muted) { h.asking = false; h.want.muted = true; v.muted = true; log('play-muted', { tag: tag(v), ct: +v.currentTime.toFixed(1), how: 'hold-loop' }); }
+      if (h.tries.length > 3 && !h.want.muted) { h.asking = false; h.want.muted = true; h.autoMuted = true; v.muted = true; log('play-muted', { tag: tag(v), ct: +v.currentTime.toFixed(1), how: 'hold-loop' }); }
       h.asking = true;
       const back = () => { h.asking = false; };
-      const refused = () => {
+      // Only a browser refusal (NotAllowedError: no click in this frame yet) turns the hold muted. Any other rejection is the
+      // player aborting this play (the site paused or reloaded it), and muting there silenced videos that were fine.
+      const refused = (e) => {
         back();
-        if (v.xvkHold !== h || h.want.muted) return;
+        if (v.xvkHold !== h || h.want.muted || !(e && e.name === 'NotAllowedError')) return;
         h.want.muted = true;
+        h.autoMuted = true;
         v.muted = true;
         allowPlay(v);
         log('play-muted', { tag: tag(v), ct: +v.currentTime.toFixed(1), how: 'hold' });
         v.play().catch(() => {});
       };
-      try { const p = v.play(); if (p && p.then) p.then(back, refused); else back(); } catch (_) { refused(); }
+      try { const p = v.play(); if (p && p.then) p.then(back, refused); else back(); } catch (e) { refused(e); }
     }
   };
   h.timer = setInterval(() => h.fix(), 40);
