@@ -34,10 +34,13 @@ const OUT = path.resolve(__dirname, '../store');
   console.log('state1', JSON.stringify(st1));
   await shot(page, 'shot-1-windowed-fullscreen.png');
   await page.keyboard.press('Escape');
-  await sleep(900);
+  // Leaving the window re-applies the saved scroll for 2s, which would undo the scroll below.
+  await sleep(2400);
   // Expanded photo: same F, same shrink control.
   await page.evaluate(() => window.scrollTo(0, document.getElementById('photo').getBoundingClientRect().top + window.scrollY - 120));
   await sleep(600);
+  const sy = await page.evaluate(() => Math.round(window.scrollY));
+  if (!sy) throw new Error('the page did not scroll to the photo');
   const pic = await page.$eval('#photo', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   await page.mouse.move(pic.x, pic.y);
   await sleep(300);
