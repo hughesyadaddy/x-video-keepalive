@@ -20,6 +20,7 @@ const shots = [
     head: 'One key. Video, photos and GIFs.',
     sub: 'F opens a windowed player. The shrink icon sets you back exactly where you were.',
     img: '../store/shot-2-photo-expanded.png',
+    pos: 'center 52%',
   },
   {
     file: 'shot-3-keys.png',

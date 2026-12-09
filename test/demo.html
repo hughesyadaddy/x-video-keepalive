@@ -18,16 +18,10 @@
 <main>
   <h1>Today</h1>
   <div class="grid">
-    <div class="card"><video id="a" src="/clip.mp4" muted loop playsinline autoplay></video><p>Clip one</p></div>
-    <div class="card"><video id="b" src="/clip.mp4" muted loop playsinline autoplay></video><p>Clip two</p></div>
-    <div class="card"><video id="c" src="/clip.mp4" muted loop playsinline autoplay></video><p>Clip three</p></div>
+    <div class="card"><video id="a" src="/clip-a.mp4" muted loop playsinline autoplay></video><p>Clip one</p></div>
+    <div class="card"><video id="b" src="/clip-b.mp4" muted loop playsinline autoplay></video><p>Clip two</p></div>
+    <div class="card"><video id="c" src="/clip-c.mp4" muted loop playsinline autoplay></video><p>Clip three</p></div>
   </div>
   <div class="wide card" style="padding:0"><img id="photo" class="photo" src="/photo.jpg" alt="photo"><p>Photo post</p></div>
 </main>
-<script>
-  // Shows a different moment of the clip in each card, so the feed does not look like one frame copied three times.
-  const seek = (v, t) => v.addEventListener('loadedmetadata', () => { try { v.currentTime = Math.min(t, (v.duration || t) * 0.8); } catch (e) {} }, { once: true });
-  seek(document.getElementById('b'), 3.2);
-  seek(document.getElementById('c'), 6.5);
-</script>
 </body></html>
