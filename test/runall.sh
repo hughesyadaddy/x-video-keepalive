@@ -4,7 +4,7 @@
 cd "$(dirname "$0")"
 CH=${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}
 bad=0
-for t in features rules xguard media standalone youtube inputs xremount embed embedlink scrollkeep xform settings dsd bridge-orphan feed scrollbar mute embedpause embedptr multiframe embedkey autoplay embedscroll; do
+for t in features rules xguard media standalone youtube inputs xremount embed embedlink scrollkeep xform settings dsd bridge-orphan feed scrollbar mute embedpause embedptr multiframe embedkey autoplay embedscroll embedexpand embedfocus; do
   case $t in
     embed|feed|scrollbar) out=$(timeout 150 node $t.js ../content.js "$CH" 2>&1 | tail -3 | tr '\n' ' ') ;;
     *) out=$(timeout 150 node $t.js "$CH" 2>&1 | tail -3 | tr '\n' ' ') ;;

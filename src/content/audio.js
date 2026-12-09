@@ -9,6 +9,7 @@ import { S } from './state.js';
 import { inputWasOnPlayer } from './geometry.js';
 import { USER_PAUSE_MS } from './config.js';
 import { allowPlay } from './autoplay.js';
+import { log, tag } from './log.js';
 const volOf = (v) => Number(v.dataset.xvkVol) || (v.volume > 0 ? v.volume : 1);
 export const stopHold = (v) => {
   const h = v.xvkHold;
@@ -43,7 +44,29 @@ export const holdAudible = (v, audible, ms, watchVol = false, play = false) => {
     if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
     // After the expand: playing. Chrome pauses a muted autoplay video the moment it is unmuted without a
     // gesture in its own frame (RedGifs), and players pause when their box resizes.
-    if (h.want.play && v.paused && !v.ended) { allowPlay(v); v.play().catch(() => {}); }
+    // An embed you never clicked inside (a RedGifs player in a Reddit post) refuses a play with sound, or Chrome
+    // pauses it again as soon as it is unmuted. Retrying that every 40ms never wins and leaves it stalled, so the
+    // refusal turns the hold into a muted one: it plays, and M or a click inside the frame brings the sound.
+    if (h.want.play && v.paused && !v.ended && !h.asking) {
+      allowPlay(v);
+      // Played with sound and paused again right away, three times in a row: the browser will not have it.
+      const now = performance.now();
+      h.tries = (h.tries || []).filter((t) => now - t < 1500);
+      h.tries.push(now);
+      if (h.tries.length > 3 && !h.want.muted) { h.asking = false; h.want.muted = true; v.muted = true; log('play-muted', { tag: tag(v), ct: +v.currentTime.toFixed(1), how: 'hold-loop' }); }
+      h.asking = true;
+      const back = () => { h.asking = false; };
+      const refused = () => {
+        back();
+        if (v.xvkHold !== h || h.want.muted) return;
+        h.want.muted = true;
+        v.muted = true;
+        allowPlay(v);
+        log('play-muted', { tag: tag(v), ct: +v.currentTime.toFixed(1), how: 'hold' });
+        v.play().catch(() => {});
+      };
+      try { const p = v.play(); if (p && p.then) p.then(back, refused); else back(); } catch (_) { refused(); }
+    }
   };
   h.timer = setInterval(() => h.fix(), 40);
   v.addEventListener('volumechange', h.fix);

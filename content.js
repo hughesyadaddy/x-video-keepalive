@@ -489,10 +489,38 @@
       }
       if (v.muted !== h.want.muted) v.muted = h.want.muted;
       if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
-      if (h.want.play && v.paused && !v.ended) {
+      if (h.want.play && v.paused && !v.ended && !h.asking) {
         allowPlay(v);
-        v.play().catch(() => {
-        });
+        const now = performance.now();
+        h.tries = (h.tries || []).filter((t) => now - t < 1500);
+        h.tries.push(now);
+        if (h.tries.length > 3 && !h.want.muted) {
+          h.asking = false;
+          h.want.muted = true;
+          v.muted = true;
+          log2("play-muted", { tag: tag(v), ct: +v.currentTime.toFixed(1), how: "hold-loop" });
+        }
+        h.asking = true;
+        const back = () => {
+          h.asking = false;
+        };
+        const refused = () => {
+          back();
+          if (v.xvkHold !== h || h.want.muted) return;
+          h.want.muted = true;
+          v.muted = true;
+          allowPlay(v);
+          log2("play-muted", { tag: tag(v), ct: +v.currentTime.toFixed(1), how: "hold" });
+          v.play().catch(() => {
+          });
+        };
+        try {
+          const p = v.play();
+          if (p && p.then) p.then(back, refused);
+          else back();
+        } catch (_) {
+          refused();
+        }
       }
     };
     h.timer = setInterval(() => h.fix(), 40);
@@ -985,6 +1013,7 @@
     });
   };
   var ptrSent = false;
+  var focusedFrame = null;
   var tellPointer = (on) => {
     if (inFrame && on !== ptrSent) {
       ptrSent = on;
@@ -1000,8 +1029,21 @@
         if (e.isTrusted) tellPointer(true);
       }, { capture: true, passive: true }));
       document.addEventListener("mouseleave", () => tellPointer(false), { passive: true });
+      addEventListener("mouseout", (e) => {
+        if (!e.relatedTarget) tellPointer(false);
+      }, { capture: true, passive: true });
     }
     addEventListener("message", onMessage);
+    addEventListener("pointermove", (e) => {
+      if (!focusedFrame || !e.isTrusted || e.target === focusedFrame) return;
+      const f = focusedFrame;
+      focusedFrame = null;
+      S.ptrFrame = null;
+      try {
+        if (document.activeElement === f) f.blur();
+      } catch (_) {
+      }
+    }, { capture: true, passive: true });
   };
   var onMessage = (e) => {
     const d = e.data;
@@ -1011,6 +1053,17 @@
       const f = iframeOf(e.source);
       if (!f) return;
       S.ptrFrame = d.on ? f : null;
+      try {
+        const a = document.activeElement;
+        if (d.on && (!a || a === document.body || a === document.documentElement)) {
+          f.focus({ preventScroll: true });
+          focusedFrame = f;
+        } else if (!d.on && focusedFrame === f) {
+          if (document.activeElement === f) f.blur();
+          focusedFrame = null;
+        }
+      } catch (_) {
+      }
       if (inFrame) {
         ptrSent = false;
         tellPointer(!!d.on);

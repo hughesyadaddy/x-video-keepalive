@@ -85,13 +85,22 @@ export const scheduleSweep = () => { if (!sweepAt) sweepAt = setTimeout(() => { 
 // A frame tells its parent when the pointer is inside it (pointer events never cross a frame boundary),
 // so F and M typed on the page reach the video the pointer is over, with or without a link laid over it.
 let ptrSent = false;
+let focusedFrame = null;
 const tellPointer = (on) => { if (inFrame && on !== ptrSent) { ptrSent = on; try { parent.postMessage({ xvk: 'ptr', on }, '*'); } catch (_) {} } };
 export const installFrames = () => {
   if (inFrame) {
     ['pointermove', 'mouseover', 'pointerdown'].forEach((t) => addEventListener(t, (e) => { if (e.isTrusted) tellPointer(true); }, { capture: true, passive: true }));
     document.addEventListener('mouseleave', () => tellPointer(false), { passive: true });
+    addEventListener('mouseout', (e) => { if (!e.relatedTarget) tellPointer(false); }, { capture: true, passive: true });
   }
   addEventListener('message', onMessage);
+  // Pointer events from the page itself mean the pointer is no longer inside the embed: give the focus back.
+  addEventListener('pointermove', (e) => {
+    if (!focusedFrame || !e.isTrusted || e.target === focusedFrame) return;
+    const f = focusedFrame; focusedFrame = null;
+    S.ptrFrame = null;
+    try { if (document.activeElement === f) f.blur(); } catch (_) {}
+  }, { capture: true, passive: true });
 };
 const onMessage = (e) => {
   const d = e.data;
@@ -101,6 +110,15 @@ const onMessage = (e) => {
     const f = iframeOf(e.source);
     if (!f) return;
     S.ptrFrame = d.on ? f : null;
+    // Keyboard focus follows the pointer into an embed. Chrome counts a real key press delivered inside a frame as the
+    // click that lets that frame play with sound, and a key typed on the page never reaches it. With the frame focused,
+    // F, Space and M go straight into the player, exactly as if you had clicked it first. It is only taken from the page
+    // body (never from a text box) and handed back when the pointer leaves.
+    try {
+      const a = document.activeElement;
+      if (d.on && (!a || a === document.body || a === document.documentElement)) { f.focus({ preventScroll: true }); focusedFrame = f; }
+      else if (!d.on && focusedFrame === f) { if (document.activeElement === f) f.blur(); focusedFrame = null; }
+    } catch (_) {}
     if (inFrame) { ptrSent = false; tellPointer(!!d.on); } // and up again, for frames inside frames
     return;
   }
