@@ -44,10 +44,12 @@ export const pauseIfOffscreen = (v, f) => {
   log('offscreen', { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1), how: 'io' });
   nativePause.call(v);
 };
+const ratio = new WeakMap(); // last IntersectionObserver ratio: in a cross-origin embed it includes the page's own viewport
 const io = 'IntersectionObserver' in window
   ? new IntersectionObserver((entries) => {
       for (const en of entries) {
         const v = en.target;
+        ratio.set(v, en.intersectionRatio);
         if (!isPlaying(v)) continue;
         pauseIfOffscreen(v, Math.min(en.intersectionRatio, visibleFraction(v)));
       }
@@ -71,6 +73,8 @@ export const watchVideos = (deep) => {
       if (S.settle.video && v !== S.settle.video && performance.now() < S.settle.until && S.settle.video.isConnected) return;
       playedAt.set(v, performance.now());
       onPlay({ target: v });
+      // A video that starts playing while it is out of sight (an autoplay the site fires early) is paused again.
+      pauseIfOffscreen(v, Math.min(ratio.has(v) ? ratio.get(v) : 1, visibleFraction(v)));
     }, true);
   }
 };

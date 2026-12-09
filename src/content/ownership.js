@@ -4,6 +4,7 @@ import { S } from './state.js';
 import { log, tag } from './log.js';
 import { allVideos, playHooks } from './shadow.js';
 import { isWindowed, windowedVideo } from './windowed.js';
+import { soloEverywhere } from './solo.js';
 
 export const ownedAt = new WeakMap(); // video -> time you started it
 // Entering or leaving windowed makes X re-mount its player: a second <video> appears and
@@ -36,7 +37,11 @@ export const onPlay = (e) => {
       log('solo', { paused: tag(o), ct: +o.currentTime.toFixed(1), yours });
       nativePause.call(o);
     });
+    // And across frames: an embed (RedGifs) and the feed around it are separate documents, so a play in one
+    // must stop the playing videos in the others too. Throttled so two pages that keep restarting each other settle.
+    if (performance.now() - (lastSolo.get(v) || -1e9) > 400) { lastSolo.set(v, performance.now()); soloEverywhere(v, yours); }
 };
+const lastSolo = new WeakMap();
 export const installOwnership = () => {
   document.addEventListener('play', onPlay, true);
   playHooks.push(onPlay);

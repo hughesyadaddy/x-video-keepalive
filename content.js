@@ -257,10 +257,45 @@
     }, 300);
   };
 
+  // src/content/ownership.js
+  var ownedAt = /* @__PURE__ */ new WeakMap();
+  var settling = (v) => S.settle.video === v && performance.now() < S.settle.until;
+  var onPlay = (e) => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement)) return;
+    const w = windowedVideo();
+    log("play", { windowedExists: !!w, isWindowedOne: w === v, ct: +v.currentTime.toFixed(1) });
+    if (S.settle.video && v !== S.settle.video && performance.now() < S.settle.until && S.settle.video.isConnected) {
+      log("interloper", { ct: +v.currentTime.toFixed(1), subject: +S.settle.video.currentTime.toFixed(1), subjectPaused: S.settle.video.paused });
+      nativePause.call(v);
+      if (S.settle.video.paused && !S.settle.video.ended) S.settle.video.play().catch(() => {
+      });
+      return;
+    }
+    const yours = performance.now() - S.lastInputAt < INPUT_BEFORE_PLAY_MS;
+    if (yours) ownedAt.set(v, performance.now());
+    allVideos().forEach((o) => {
+      if (o === v || o.paused || o.ended) return;
+      if (!yours && (ownedAt.has(o) || isWindowed(o))) return;
+      log("solo", { paused: tag(o), ct: +o.currentTime.toFixed(1), yours });
+      nativePause.call(o);
+    });
+    if (performance.now() - (lastSolo.get(v) || -1e9) > 400) {
+      lastSolo.set(v, performance.now());
+      soloEverywhere(v, yours);
+    }
+  };
+  var lastSolo = /* @__PURE__ */ new WeakMap();
+  var installOwnership = () => {
+    document.addEventListener("play", onPlay, true);
+    playHooks.push(onPlay);
+  };
+
   // src/content/solo.js
-  var pauseOthers = (keep) => {
+  var pauseOthers = (keep, spare) => {
     allVideos().forEach((o) => {
       if (o === keep || o.paused || o.ended) return;
+      if (spare && (ownedAt.has(o) || isWindowed(o))) return;
       log("solo", { paused: tag(o), ct: +o.currentTime.toFixed(1), how: "expand" });
       nativePause.call(o);
     });
@@ -272,21 +307,21 @@
     } catch (_) {
     }
   };
-  var soloEverywhere = (keep) => {
-    pauseOthers(keep);
-    if (window !== window.top) post(window.parent, { xvk: "solo-up" });
-    for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: "solo-down" });
+  var soloEverywhere = (keep, own = true) => {
+    pauseOthers(keep, !own);
+    if (window !== window.top) post(window.parent, { xvk: "solo-up", own });
+    for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: "solo-down", own });
   };
   var onSoloMessage = (e, d) => {
     if (d.xvk === "solo-down" && e.source === window.parent) {
-      pauseOthers(null);
-      for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: "solo-down" });
+      pauseOthers(null, d.own === false);
+      for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: "solo-down", own: d.own });
       return true;
     }
     if (d.xvk === "solo-up") {
-      pauseOthers(null);
-      if (window !== window.top) post(window.parent, { xvk: "solo-up" });
-      for (const f of frames()) if (f.contentWindow && f.contentWindow !== e.source) post(f.contentWindow, { xvk: "solo-down" });
+      pauseOthers(null, d.own === false);
+      if (window !== window.top) post(window.parent, { xvk: "solo-up", own: d.own });
+      for (const f of frames()) if (f.contentWindow && f.contentWindow !== e.source) post(f.contentWindow, { xvk: "solo-down", own: d.own });
       return true;
     }
     return false;
@@ -660,8 +695,8 @@
     if (!el || !el.isConnected || !el.getBoundingClientRect) return false;
     const r = el.getBoundingClientRect();
     if (r.width < MIN_W || r.height < MIN_H) return false;
-    const ratio = r.width / r.height;
-    if (ratio > 6 || ratio < 1 / 6) return false;
+    const ratio2 = r.width / r.height;
+    if (ratio2 > 6 || ratio2 < 1 / 6) return false;
     const img = el.tagName === "IMG" ? el : el.tagName === "PICTURE" ? el.querySelector("img") : null;
     if (el.tagName === "CANVAS") return true;
     if (!img || !(img.currentSrc || img.src)) return false;
@@ -671,7 +706,7 @@
     const hint = [img.alt, img.className && String(img.className), img.id, img.getAttribute("data-testid"), img.getAttribute("role"), img.closest("[data-testid]") && img.closest("[data-testid]").getAttribute("data-testid")].join(" ").toLowerCase();
     if (/avatar|profile|emoji|favicon|\bicon\b|logo|badge|thumb-?small|userpic/.test(hint)) return false;
     const rad = parseFloat(getComputedStyle(img).borderTopLeftRadius) || 0;
-    if (rad >= Math.min(r.width, r.height) / 2 - 1 && Math.abs(ratio - 1) < 0.2) return false;
+    if (rad >= Math.min(r.width, r.height) / 2 - 1 && Math.abs(ratio2 - 1) < 0.2) return false;
     return true;
   };
   var mediaUnderPointer = () => {
@@ -930,35 +965,6 @@
     }
   };
 
-  // src/content/ownership.js
-  var ownedAt = /* @__PURE__ */ new WeakMap();
-  var settling = (v) => S.settle.video === v && performance.now() < S.settle.until;
-  var onPlay = (e) => {
-    const v = e.target;
-    if (!(v instanceof HTMLVideoElement)) return;
-    const w = windowedVideo();
-    log("play", { windowedExists: !!w, isWindowedOne: w === v, ct: +v.currentTime.toFixed(1) });
-    if (S.settle.video && v !== S.settle.video && performance.now() < S.settle.until && S.settle.video.isConnected) {
-      log("interloper", { ct: +v.currentTime.toFixed(1), subject: +S.settle.video.currentTime.toFixed(1), subjectPaused: S.settle.video.paused });
-      nativePause.call(v);
-      if (S.settle.video.paused && !S.settle.video.ended) S.settle.video.play().catch(() => {
-      });
-      return;
-    }
-    const yours = performance.now() - S.lastInputAt < INPUT_BEFORE_PLAY_MS;
-    if (yours) ownedAt.set(v, performance.now());
-    allVideos().forEach((o) => {
-      if (o === v || o.paused || o.ended) return;
-      if (!yours && (ownedAt.has(o) || isWindowed(o))) return;
-      log("solo", { paused: tag(o), ct: +o.currentTime.toFixed(1), yours });
-      nativePause.call(o);
-    });
-  };
-  var installOwnership = () => {
-    document.addEventListener("play", onPlay, true);
-    playHooks.push(onPlay);
-  };
-
   // src/content/watch.js
   var watched = /* @__PURE__ */ new Set();
   var playedAt = /* @__PURE__ */ new WeakMap();
@@ -991,9 +997,11 @@
     log("offscreen", { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1), how: "io" });
     nativePause.call(v);
   };
+  var ratio = /* @__PURE__ */ new WeakMap();
   var io = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
     for (const en of entries) {
       const v = en.target;
+      ratio.set(v, en.intersectionRatio);
       if (!isPlaying(v)) continue;
       pauseIfOffscreen(v, Math.min(en.intersectionRatio, visibleFraction(v)));
     }
@@ -1019,6 +1027,7 @@
         if (S.settle.video && v !== S.settle.video && performance.now() < S.settle.until && S.settle.video.isConnected) return;
         playedAt.set(v, performance.now());
         onPlay({ target: v });
+        pauseIfOffscreen(v, Math.min(ratio.has(v) ? ratio.get(v) : 1, visibleFraction(v)));
       }, true);
     }
   };
