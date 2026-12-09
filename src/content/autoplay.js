@@ -18,6 +18,21 @@ const allowed = (v) => performance.now() - (allowAt.get(v) || -1e9) < ALLOW_MS;
 // A video you are watching plays on: a blocked check happens only when something asks it to play.
 export const autoplayBlockedNow = (v) => autoplayBlocked() && !allowed(v);
 export const allowPlay = (v) => { if (v) allowAt.set(v, performance.now()); };
+// A key or the expand button asked this video to play. Ask, and if the browser refuses for want
+// of a click on its frame (an embed you have not clicked into), start it muted: a muted play is
+// always allowed, so the key still plays the video instead of only expanding it.
+export const playOrMuted = (v) => {
+  if (!v) return;
+  allowPlay(v);
+  try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+  setTimeout(() => {
+    if (!v.isConnected || !v.paused || v.ended) return;
+    v.muted = true;
+    allowPlay(v);
+    try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+    log('play-muted', { tag: tag(v), ct: +v.currentTime.toFixed(1) });
+  }, 300);
+};
 
 // The pointer is over a video (or its player box) with something else laid on top of it, which is
 // how RedGifs' overlays and Reddit's play button sit: hit-test, then fall back to the box.

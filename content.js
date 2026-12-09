@@ -97,7 +97,7 @@
 
   // src/content/log.js
   var LOG = window.__xvkLog = [];
-  var log = (e, o) => {
+  var log2 = (e, o) => {
     LOG.push(Object.assign({ t: +(performance.now() / 1e3).toFixed(2), e }, o));
     if (LOG.length > 300) LOG.shift();
     try {
@@ -136,7 +136,7 @@
     setInterval(() => {
       const a = document.activeElement;
       if (a instanceof HTMLVideoElement) {
-        log("blur", { from: tag(a) });
+        log2("blur", { from: tag(a) });
         a.blur();
       }
     }, 250);
@@ -315,6 +315,28 @@
   var allowPlay = (v) => {
     if (v) allowAt.set(v, performance.now());
   };
+  var playOrMuted = (v) => {
+    if (!v) return;
+    allowPlay(v);
+    try {
+      const p = v.play();
+      if (p && p.catch) p.catch(() => {
+      });
+    } catch (_) {
+    }
+    setTimeout(() => {
+      if (!v.isConnected || !v.paused || v.ended) return;
+      v.muted = true;
+      allowPlay(v);
+      try {
+        const p = v.play();
+        if (p && p.catch) p.catch(() => {
+        });
+      } catch (_) {
+      }
+      log2("play-muted", { tag: tag(v), ct: +v.currentTime.toFixed(1) });
+    }, 300);
+  };
   var videoAt = (x, y) => {
     const vs = allVideos();
     for (const el of document.elementsFromPoint(x, y)) {
@@ -329,7 +351,7 @@
   var onPointer = (e) => {
     if (!e.isTrusted || e.clientX < 0) return;
     const v = videoAt(e.clientX, e.clientY);
-    if (v && allowed(v) === false) log("autoplay-allow", { tag: tag(v) });
+    if (v && allowed(v) === false) log2("autoplay-allow", { tag: tag(v) });
     allowPlay(v);
   };
   var PLAY_KEYS = /^( |Spacebar|k|K|f|F|Enter)$/;
@@ -342,7 +364,7 @@
     HTMLMediaElement.prototype.play = function() {
       try {
         if (this instanceof HTMLVideoElement && autoplayBlockedNow(this)) {
-          log("autoplay", { tag: tag(this), ct: +this.currentTime.toFixed(1), how: "play" });
+          log2("autoplay", { tag: tag(this), ct: +this.currentTime.toFixed(1), how: "play" });
           return Promise.resolve();
         }
       } catch (_) {
@@ -352,7 +374,7 @@
     document.addEventListener("play", (e) => {
       const v = e.target;
       if (!(v instanceof HTMLVideoElement) || !autoplayBlockedNow(v)) return;
-      log("autoplay", { tag: tag(v), ct: +v.currentTime.toFixed(1), how: "event" });
+      log2("autoplay", { tag: tag(v), ct: +v.currentTime.toFixed(1), how: "event" });
       nativePause.call(v);
     }, true);
     ["pointerdown", "pointerup", "click"].forEach((t) => addEventListener(t, onPointer, true));
@@ -367,9 +389,9 @@
     if (!(v instanceof HTMLVideoElement)) return;
     if (autoplayBlockedNow(v)) return;
     const w = windowedVideo();
-    log("play", { windowedExists: !!w, isWindowedOne: w === v, ct: +v.currentTime.toFixed(1) });
+    log2("play", { windowedExists: !!w, isWindowedOne: w === v, ct: +v.currentTime.toFixed(1) });
     if (S.settle.video && v !== S.settle.video && performance.now() < S.settle.until && S.settle.video.isConnected) {
-      log("interloper", { ct: +v.currentTime.toFixed(1), subject: +S.settle.video.currentTime.toFixed(1), subjectPaused: S.settle.video.paused });
+      log2("interloper", { ct: +v.currentTime.toFixed(1), subject: +S.settle.video.currentTime.toFixed(1), subjectPaused: S.settle.video.paused });
       nativePause.call(v);
       if (S.settle.video.paused && !S.settle.video.ended) S.settle.video.play().catch(() => {
       });
@@ -380,7 +402,7 @@
     allVideos().forEach((o) => {
       if (o === v || o.paused || o.ended) return;
       if (!yours && (ownedAt.has(o) || isWindowed(o))) return;
-      log("solo", { paused: tag(o), ct: +o.currentTime.toFixed(1), yours });
+      log2("solo", { paused: tag(o), ct: +o.currentTime.toFixed(1), yours });
       nativePause.call(o);
     });
     if (performance.now() - (lastSolo.get(v) || -1e9) > 400) {
@@ -399,7 +421,7 @@
     allVideos().forEach((o) => {
       if (o === keep || o.paused || o.ended) return;
       if (spare && (ownedAt.has(o) || isWindowed(o))) return;
-      log("solo", { paused: tag(o), ct: +o.currentTime.toFixed(1), how: "expand" });
+      log2("solo", { paused: tag(o), ct: +o.currentTime.toFixed(1), how: "expand" });
       nativePause.call(o);
     });
   };
@@ -546,12 +568,8 @@
     styleWatch.observe(v, { attributes: true, attributeFilter: ["style"] });
     boxWatch.observe(box, { childList: true });
     document.documentElement.setAttribute("data-xvk-windowed", "");
-    if (S.win.wasPlaying) {
-      allowPlay(v);
-      v.play().catch(() => {
-      });
-    }
-    log("enter", { src: [v.videoWidth, v.videoHeight] });
+    if (S.win.wasPlaying) playOrMuted(v);
+    log2("enter", { src: [v.videoWidth, v.videoHeight] });
     soloEverywhere(v);
     tellParent(true);
     return true;
@@ -580,7 +598,7 @@
       v.play().catch(() => {
       });
     }
-    log("leave", {});
+    log2("leave", {});
     tellParent(false);
     return true;
   };
@@ -605,7 +623,7 @@
     if (!m || Number(m[1]) % 360 === 0) return;
     flat.set(v, [val, ""]);
     v.style.setProperty("transform", val.replace(m[0], "rotate(0deg)"), "important");
-    log("unrotate", { was: val });
+    log2("unrotate", { was: val });
   };
   var styleWatch = new MutationObserver(() => {
     if (S.win) applyFit(S.win.video);
@@ -653,11 +671,7 @@
       else {
         const v = S.btnVideo;
         if (v && v.isConnected) {
-          if (v.paused) {
-            allowPlay(v);
-            v.play().catch(() => {
-            });
-          }
+          if (v.paused) playOrMuted(v);
           enterWindowed(v);
         }
       }
@@ -823,7 +837,7 @@
     document.documentElement.setAttribute("data-xvk-windowed", "media");
     document.documentElement.appendChild(box);
     toTop(box);
-    log("media-enter", { tag: tag(el) });
+    log2("media-enter", { tag: tag(el) });
     return true;
   };
   var closeMedia = () => {
@@ -836,7 +850,7 @@
     if (!S.win) document.documentElement.removeAttribute("data-xvk-windowed");
     restoreScroll(scrolls);
     hideBtn();
-    log("media-leave", {});
+    log2("media-leave", {});
     return true;
   };
 
@@ -850,21 +864,14 @@
   };
   var fullscreen = (v, key, ctx) => {
     if (!ctx.win) {
-      if (v.paused) {
-        allowPlay(v);
-        v.play().catch(() => {
-        });
-      }
+      if (v.paused) playOrMuted(v);
     }
     return ctx.win ? leaveWindowed() : enterWindowed(v);
   };
   var escape = (v, key, ctx) => ctx.win ? leaveWindowed() : closeMedia();
   var playPause = (v) => {
-    if (v.paused) {
-      allowPlay(v);
-      v.play().catch(() => {
-      });
-    } else {
+    if (v.paused) playOrMuted(v);
+    else {
       stopHold(v);
       nativePause.call(v);
     }
@@ -963,6 +970,20 @@
     }
     return best;
   };
+  var playingFrames = /* @__PURE__ */ new Map();
+  var pauseEmbed = (how) => {
+    allVideos().forEach((v) => {
+      if (v.paused || v.ended || isWindowed(v)) return;
+      log("offscreen", { visible: +visibleFraction(v).toFixed(2), ct: +v.currentTime.toFixed(1), how });
+      nativePause.call(v);
+    });
+    playingFrames.forEach((on, f) => {
+      if (on) try {
+        f.contentWindow.postMessage({ xvk: "pause" }, "*");
+      } catch (_) {
+      }
+    });
+  };
   var ptrSent = false;
   var tellPointer = (on) => {
     if (inFrame && on !== ptrSent) {
@@ -994,6 +1015,15 @@
         ptrSent = false;
         tellPointer(!!d.on);
       }
+      return;
+    }
+    if (d.xvk === "state") {
+      const f = iframeOf(e.source);
+      if (f) playingFrames.set(f, !!d.playing);
+      return;
+    }
+    if (d.xvk === "pause") {
+      pauseEmbed("parent");
       return;
     }
     if (d.xvk === "hasvideo") {
@@ -1029,11 +1059,7 @@
     } else if (d.xvk === "key" && e.source === window.parent && typeof d.key === "string") {
       const v = windowedVideo() || videoUnderPointer() || targetVideo() || allVideos().find((x) => visibleFraction(x) >= MIN_VISIBLE);
       if (v) {
-        if (v.paused && (d.key === "f" || d.key === "F") && !isWindowed(v)) {
-          allowPlay(v);
-          v.play().catch(() => {
-          });
-        }
+        if (v.paused && (d.key === "f" || d.key === "F") && !isWindowed(v)) playOrMuted(v);
         handleShortcut(v, d.key, { win: isWindowed(v) });
       }
     }
@@ -1060,7 +1086,7 @@
     if (!k) return;
     for (const v of known()) {
       if (v === k || !isPlaying(v) || isWindowed(v)) continue;
-      log("solo", { paused: tag(v), ct: +v.currentTime.toFixed(1), how: "sweep" });
+      log2("solo", { paused: tag(v), ct: +v.currentTime.toFixed(1), how: "sweep" });
       nativePause.call(v);
     }
   };
@@ -1068,7 +1094,7 @@
     if (onYouTube || document.visibilityState !== "visible") return;
     if (!isPlaying(v) || isWindowed(v) || settling(v)) return;
     if (f >= KEEP_VISIBLE) return;
-    log("offscreen", { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1), how: "io" });
+    log2("offscreen", { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1), how: "io" });
     nativePause.call(v);
   };
   var ratio = /* @__PURE__ */ new WeakMap();
@@ -1132,7 +1158,7 @@
       }
       const f = visibleFraction(v);
       if (f < KEEP_VISIBLE) {
-        log("offscreen", { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1) });
+        log2("offscreen", { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1) });
         nativePause.call(v);
       }
     });
@@ -1156,11 +1182,8 @@
 
   // src/content/keys.js
   var togglePlay = (v) => {
-    if (v.paused) {
-      allowPlay(v);
-      v.play().catch(() => {
-      });
-    } else {
+    if (v.paused) playOrMuted(v);
+    else {
       stopHold(v);
       nativePause.call(v);
     }
@@ -1189,7 +1212,7 @@
           } catch (_) {
           }
           if (sent) {
-            log("key", { key, target: "frame", handled: true });
+            log2("key", { key, target: "frame", handled: true });
             e.preventDefault();
             e.stopImmediatePropagation();
             S.claimed.add(key);
@@ -1200,7 +1223,7 @@
         if (isF && !v && !S.win) {
           const done = S.overlay ? closeMedia() : S.cfg.e && openMedia(mediaUnderPointer());
           if (done) {
-            log("key", { key, target: "media", handled: true });
+            log2("key", { key, target: "media", handled: true });
             e.preventDefault();
             e.stopImmediatePropagation();
             S.claimed.add(key);
@@ -1219,7 +1242,7 @@
         }
         if (!v && S.cfg.e && (isF || isShortcut(key)) && (S.mx >= 0 || S.ptrFrame)) {
           const f = frameUnderPointer();
-          if (f && f.contentWindow && (isF || videoFrames.has(f))) {
+          if (f && f.contentWindow && (isF || videoFrames.has(f) || S.ptrFrame === f)) {
             try {
               f.contentWindow.postMessage({ xvk: "key", key }, "*");
               handled = true;
@@ -1231,7 +1254,7 @@
           const win = isWindowed(v);
           handled = handleShortcut(v, key, { win });
         }
-        log("key", { key, target: tag(e.target), active: tag(document.activeElement), pageFocused: document.hasFocus(), hasVideo: !!v, handled });
+        log2("key", { key, target: tag(e.target), active: tag(document.activeElement), pageFocused: document.hasFocus(), hasVideo: !!v, handled });
         if (handled) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -1284,7 +1307,7 @@
           const ext = extActive(now);
           const drop = win || ext || settling(this) || started !== void 0 && !userWantsPause && visibleFraction(this) >= MIN_VISIBLE;
           const tear = drop && !win && !settling(this) && (new Error().stack || "").includes("teardown");
-          log("pause", { ct: +this.currentTime.toFixed(1), drop: drop && !tear, win, ext, owned: started !== void 0, user: userWantsPause, tear });
+          log2("pause", { ct: +this.currentTime.toFixed(1), drop: drop && !tear, win, ext, owned: started !== void 0, user: userWantsPause, tear });
           if (drop && !tear) {
             if (ext) S.extLast = now;
             return;
@@ -1319,7 +1342,7 @@
     const t = performance.now();
     const call = lastCall.get(v);
     const how = call && t - call.t < 50 ? call.fn : "none";
-    log("ev:" + e.type, Object.assign(state(v), { by: e.type === "pause" ? how : void 0, ms: call ? Math.round(t - call.t) : void 0, trusted: e.isTrusted }));
+    log2("ev:" + e.type, Object.assign(state(v), { by: e.type === "pause" ? how : void 0, ms: call ? Math.round(t - call.t) : void 0, trusted: e.isTrusted }));
   };
   var watchEl = (v) => {
     if (seen.has(v)) return;
@@ -1333,8 +1356,8 @@
         try {
           watchEl(this);
           lastCall.set(this, { fn, t: performance.now() });
-          if (fn === "pause" && !this.paused) log("call:pause", Object.assign(state(this), { stack: stack(), lastInputMs: Math.round(performance.now() - S.lastInputAt) }));
-          if (fn === "play" && this.paused) log("call:play", Object.assign(state(this), { stack: stack() }));
+          if (fn === "pause" && !this.paused) log2("call:pause", Object.assign(state(this), { stack: stack(), lastInputMs: Math.round(performance.now() - S.lastInputAt) }));
+          if (fn === "play" && this.paused) log2("call:play", Object.assign(state(this), { stack: stack() }));
         } catch (_) {
         }
         return orig.apply(this, arguments);

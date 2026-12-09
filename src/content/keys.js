@@ -10,14 +10,14 @@ import { grown, frameUnderPointer, videoFrames } from './frames.js';
 import { videoUnderPointer, targetVideo } from './targeting.js';
 import { scheduleOffscreenCheck } from './offscreen.js';
 import { handleShortcut, isShortcut } from './shortcuts.js';
-import { allowPlay } from './autoplay.js';
+import { playOrMuted } from './autoplay.js';
 
 // Click on the picture toggles play/pause. Chrome's native player only starts from its
 // control bar; sites add click-to-play themselves and some (sotwe) re-render on the click,
 // which pulls a windowed <video> out of the overlay. A windowed video's click is claimed
 // here before the site sees it; an in-page click toggles only if nothing else reacted.
 const togglePlay = (v) => {
-  if (v.paused) { allowPlay(v); v.play().catch(() => {}); }
+  if (v.paused) playOrMuted(v);
   else { stopHold(v); nativePause.call(v); }
 };
 
@@ -75,7 +75,9 @@ export const installKeys = () => {
         // iframe is usually not the top element; the biggest frame box holding the pointer wins.
         const f = frameUnderPointer();
         // F always goes in; any other shortcut only to a frame that said it holds a video.
-        if (f && f.contentWindow && (isF || videoFrames.has(f))) { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} }
+        // The pointer is physically inside the frame (it told us so) even if it never announced a
+        // video, so send it anyway: the frame ignores a key that has no video to act on.
+        if (f && f.contentWindow && (isF || videoFrames.has(f) || S.ptrFrame === f)) { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} }
       }
       if (v) {
         const win = isWindowed(v);

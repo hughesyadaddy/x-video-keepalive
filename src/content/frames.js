@@ -6,11 +6,11 @@ import { closeMedia } from './media.js';
 import { videoUnderPointer, targetVideo } from './targeting.js';
 import { allVideos, roots } from './shadow.js';
 import { visibleFraction } from './geometry.js';
-import { MIN_VISIBLE, inFrame } from './config.js';
+import { MIN_VISIBLE, KEEP_VISIBLE, inFrame, nativePause } from './config.js';
 import { S } from './state.js';
 import { onSoloMessage } from './solo.js';
 import { handleShortcut } from './shortcuts.js';
-import { allowPlay } from './autoplay.js';
+import { playOrMuted } from './autoplay.js';
 
 // ---- videos inside iframes (RedGifs and other embeds) --------------------------------
 // This script runs in every frame. Windowed inside an iframe only fills the iframe, so the
@@ -47,6 +47,41 @@ export const frameUnderPointer = () => {
   }
   return best;
 };
+// Which iframes inside this page are playing. A frame posts `state` on every play and pause,
+// because the page that scrolls an embed is its parent: the frame never sees that scroll, so on
+// its own it cannot tell that it left the screen.
+export const playingFrames = new Map();
+export const tellPlaying = (on) => { if (inFrame) try { parent.postMessage({ xvk: 'state', playing: on }, '*'); } catch (_) {} };
+// Stop what a scrolled-away embed was playing, and pass the message on to frames inside it.
+export const pauseEmbed = (how) => {
+  allVideos().forEach((v) => {
+    if (v.paused || v.ended || isWindowed(v)) return;
+    log('offscreen', { visible: +visibleFraction(v).toFixed(2), ct: +v.currentTime.toFixed(1), how });
+    nativePause.call(v);
+  });
+  playingFrames.forEach((on, f) => { if (on) try { f.contentWindow.postMessage({ xvk: 'pause' }, '*'); } catch (_) {} });
+};
+// The parent knows where each embed sits in its viewport, so it pauses one that scrolls away,
+// exactly as it does for its own videos.
+export const sweepFrames = () => {
+  if (document.visibilityState !== 'visible') return;
+  for (const [f, on] of [...playingFrames]) {
+    if (!f.isConnected) { playingFrames.delete(f); continue; }
+    if (!on) continue;
+    const r = f.getBoundingClientRect();
+    const area = r.width * r.height;
+    if (!area) continue;
+    const l = Math.max(r.left, 0), t = Math.max(r.top, 0);
+    const rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
+    const frac = (Math.max(0, rt - l) * Math.max(0, b - t)) / area;
+    if (frac < KEEP_VISIBLE) {
+      log('offscreen-frame', { visible: +frac.toFixed(2), how: 'parent' });
+      try { f.contentWindow.postMessage({ xvk: 'pause' }, '*'); } catch (_) {}
+    }
+  }
+};
+let sweepAt = 0;
+export const scheduleSweep = () => { if (!sweepAt) sweepAt = setTimeout(() => { sweepAt = 0; sweepFrames(); }, 150); };
 // A frame tells its parent when the pointer is inside it (pointer events never cross a frame boundary),
 // so F and M typed on the page reach the video the pointer is over, with or without a link laid over it.
 let ptrSent = false;
@@ -69,6 +104,12 @@ const onMessage = (e) => {
     if (inFrame) { ptrSent = false; tellPointer(!!d.on); } // and up again, for frames inside frames
     return;
   }
+  if (d.xvk === 'state') {
+    const f = iframeOf(e.source);
+    if (f) playingFrames.set(f, !!d.playing);
+    return;
+  }
+  if (d.xvk === 'pause') { pauseEmbed('parent'); return; }
   if (d.xvk === 'hasvideo') {
     const f = iframeOf(e.source);
     if (f) videoFrames.add(f);
@@ -97,6 +138,6 @@ const onMessage = (e) => {
     // exactly as on the page itself. The page laid its own link over this frame, so no pointer event
     // reached us: fall back to the video that is windowed, focused or visible.
     const v = windowedVideo() || videoUnderPointer() || targetVideo() || allVideos().find((x) => visibleFraction(x) >= MIN_VISIBLE);
-    if (v) { if (v.paused && (d.key === 'f' || d.key === 'F') && !isWindowed(v)) { allowPlay(v); v.play().catch(() => {}); } handleShortcut(v, d.key, { win: isWindowed(v) }); }
+    if (v) { if (v.paused && (d.key === 'f' || d.key === 'F') && !isWindowed(v)) playOrMuted(v); handleShortcut(v, d.key, { win: isWindowed(v) }); }
   }
 };
