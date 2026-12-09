@@ -27,8 +27,8 @@ const shots = [
     head: 'YouTube keys, on every site.',
     sub: 'The shortcuts you already know, on any web player.',
     chips: [['F', 'Fullscreen'], ['Space', 'Play'], ['J L', '10s'], ['M', 'Mute'], ['0-9', 'Jump']],
-    img: '../store/shot-1-windowed-fullscreen.png',
-    pos: 'center 34%',
+    img: '../store/shot-5-windowed-keys.png',
+    pos: 'center 40%',
   },
   {
     file: 'shot-4-one-video.png',
