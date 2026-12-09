@@ -100,15 +100,22 @@ const shots = [
     }, s);
   }
 
-  // Manifest icons (small sizes use the simplified mark) and the padded 128 store icon.
-  const icon = async (n, art, svg, out) => {
+  // Manifest icons (small sizes use the simplified mark) and the store icon.
+  // The SVG is inlined as a data URI: an <img src="file://..."> inside an
+  // about:blank page is blocked, which used to leave a broken-image placeholder
+  // in the PNGs (and in the Chrome Web Store listing icon).
+  const fs = require('fs');
+  const icon = async (n, art, svg, out, bg) => {
     const page = await browser.newPage();
     await page.setViewport({ width: n, height: n, deviceScaleFactor: 4 });
     const pad = (n - art) / 2;
-    await page.setContent('<style>html,body{margin:0;background:transparent}img{position:absolute;left:' + pad + 'px;top:' + pad + 'px;width:' + art + 'px;height:' + art + 'px}</style><img src="' + url(svg) + '">');
-    await sleep(250);
+    const data = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(__dirname, svg)).toString('base64');
+    const background = bg || 'transparent';
+    await page.setContent('<style>html,body{margin:0;background:' + background + '}img{position:absolute;left:' + pad + 'px;top:' + pad + 'px;width:' + art + 'px;height:' + art + 'px}</style><img src="' + data + '">');
+    await page.evaluate(async () => { const i = document.querySelector('img'); if (i.decode) { try { await i.decode(); } catch (e) {} } });
+    await sleep(150);
     const png = path.join(OUT, out);
-    await page.screenshot({ path: png, omitBackground: true, clip: { x: 0, y: 0, width: n, height: n } });
+    await page.screenshot({ path: png, omitBackground: !bg, clip: { x: 0, y: 0, width: n, height: n } });
     execFileSync('sips', ['-z', String(n), String(n), png, '--out', png], { stdio: 'ignore' });
     console.log('wrote', out);
     await page.close();
@@ -117,7 +124,7 @@ const shots = [
   await icon(32, 32, 'logo-small.svg', 'icon-32.png');
   await icon(48, 48, 'logo.svg', 'icon-48.png');
   await icon(128, 128, 'logo.svg', 'icon-128.png');
-  await icon(128, 96, 'logo.svg', 'store-icon-128.png');
+  await icon(128, 128, 'logo.svg', 'store-icon-128.png', '#ffffff');
 
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
