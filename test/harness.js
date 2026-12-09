@@ -10,7 +10,10 @@ exports.serve = () => new Promise((res) => {
   const srv = http.createServer((req, r) => {
     const f = path.join(__dirname, req.url === '/' ? 'page.html' : decodeURIComponent(req.url.split('?')[0]));
     if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
-    const type = f.endsWith('.mp4') ? 'video/mp4' : 'text/html';
+    const TYPES = { '.mp4': 'video/mp4', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+      '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.js': 'text/javascript',
+      '.css': 'text/css', '.html': 'text/html' };
+    const type = TYPES[path.extname(f).toLowerCase()] || 'text/html';
     const st = fs.statSync(f);
     const range = req.headers.range;
     if (range) {
