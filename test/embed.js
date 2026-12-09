@@ -11,7 +11,7 @@ let fails = 0; const check = (n, ok, i) => { if (!ok) fails++; console.log((ok ?
   const fr = page.frames().find((f) => f.url().endsWith('frame.html'));
   const iv = () => fr.evaluate(() => ({ playing: !document.getElementById('iv').paused, ext: !!window.__xVideoKeepalive, win: document.documentElement.hasAttribute('data-xvk-windowed') }));
   const ifr = () => page.evaluate(() => { const r = document.getElementById('fr').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); });
-  let s = await iv(); check('script runs inside the iframe', s.ext, s); check('iframe video autoplays and keeps playing', s.playing, s);
+  let s = await iv(); check('script runs inside the iframe', s.ext, s); check('iframe video does not autoplay (no autoplay)', !s.playing, s);
   await page.mouse.move(280, 230); await sleep(300);
   await page.keyboard.press('f'); await sleep(800);
   s = await iv(); let r = await ifr();

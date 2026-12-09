@@ -10,6 +10,7 @@ import { MIN_VISIBLE, inFrame } from './config.js';
 import { S } from './state.js';
 import { onSoloMessage } from './solo.js';
 import { handleShortcut } from './shortcuts.js';
+import { allowPlay } from './autoplay.js';
 
 // ---- videos inside iframes (RedGifs and other embeds) --------------------------------
 // This script runs in every frame. Windowed inside an iframe only fills the iframe, so the
@@ -96,6 +97,6 @@ const onMessage = (e) => {
     // exactly as on the page itself. The page laid its own link over this frame, so no pointer event
     // reached us: fall back to the video that is windowed, focused or visible.
     const v = windowedVideo() || videoUnderPointer() || targetVideo() || allVideos().find((x) => visibleFraction(x) >= MIN_VISIBLE);
-    if (v) { if (v.paused && (d.key === 'f' || d.key === 'F') && !isWindowed(v)) v.play().catch(() => {}); handleShortcut(v, d.key, { win: isWindowed(v) }); }
+    if (v) { if (v.paused && (d.key === 'f' || d.key === 'F') && !isWindowed(v)) { allowPlay(v); v.play().catch(() => {}); } handleShortcut(v, d.key, { win: isWindowed(v) }); }
   }
 };

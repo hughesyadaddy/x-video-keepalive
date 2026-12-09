@@ -47,9 +47,15 @@ const setCfg = (page, cfg) => page.evaluate((c) => document.dispatchEvent(new Cu
 
   // 1. One video at a time, with no input at all (the old rule ran on every site).
   await page.evaluate(() => { document.querySelectorAll('video').forEach((v) => v.removeAttribute('controls')); });
-  await page.evaluate(() => document.getElementById('a').play().catch(() => {}));
+  // No autoplay: each play() has to follow a click on that video (you started it).
+  const clickPlay = async (id) => {
+    const r = await page.evaluate((i) => { const e = document.getElementById(i); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, id);
+    await page.mouse.click(r.x, r.y); await sleep(100);
+    await page.evaluate((i) => document.getElementById(i).play().catch(() => {}), id);
+  };
+  await clickPlay('a');
   await sleep(300);
-  await page.evaluate(() => document.getElementById('b').play().catch(() => {}));
+  await clickPlay('b');
   await sleep(400);
   const solo = { a: await playing(page, 'a'), b: await playing(page, 'b') };
   check('starting a second video pauses the first, with no input', solo.b && !solo.a, solo);

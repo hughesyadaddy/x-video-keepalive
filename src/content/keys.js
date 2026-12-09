@@ -10,13 +10,14 @@ import { grown, frameUnderPointer, videoFrames } from './frames.js';
 import { videoUnderPointer, targetVideo } from './targeting.js';
 import { scheduleOffscreenCheck } from './offscreen.js';
 import { handleShortcut, isShortcut } from './shortcuts.js';
+import { allowPlay } from './autoplay.js';
 
 // Click on the picture toggles play/pause. Chrome's native player only starts from its
 // control bar; sites add click-to-play themselves and some (sotwe) re-render on the click,
 // which pulls a windowed <video> out of the overlay. A windowed video's click is claimed
 // here before the site sees it; an in-page click toggles only if nothing else reacted.
 const togglePlay = (v) => {
-  if (v.paused) v.play().catch(() => {});
+  if (v.paused) { allowPlay(v); v.play().catch(() => {}); }
   else { stopHold(v); nativePause.call(v); }
 };
 

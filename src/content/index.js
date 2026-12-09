@@ -5,6 +5,7 @@ import { installFrames } from './frames.js';
 import { installScrollLock } from './scroll.js';
 import { installWindowed } from './windowed.js';
 import { installOwnership } from './ownership.js';
+import { installAutoplay } from './autoplay.js';
 import { installWatch } from './watch.js';
 import { installTopGuard } from './toplayer.js';
 import { installButton } from './button.js';
@@ -20,6 +21,7 @@ if (!window.__xVideoKeepalive) {
   installFrames();
   installScrollLock();
   installWindowed();
+  installAutoplay();
   installOwnership();
   installWatch();
   installTopGuard();

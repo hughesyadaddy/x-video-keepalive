@@ -5,6 +5,7 @@ import { videoUnderPointer } from './targeting.js';
 import { boxOf } from './geometry.js';
 import { toTop, offTop } from './toplayer.js';
 import { closeMedia } from './media.js';
+import { allowPlay } from './autoplay.js';
 
 // ---- expand button -------------------------------------------------------
 // A small button in the top-right corner of the video under the pointer (and of the screen
@@ -41,7 +42,7 @@ const makeBtn = () => {
     if (!e.isTrusted) return;
     if (S.overlay) closeMedia();
     else if (S.win) leaveWindowed();
-    else { const v = S.btnVideo; if (v && v.isConnected) { if (v.paused) v.play().catch(() => {}); enterWindowed(v); } }
+    else { const v = S.btnVideo; if (v && v.isConnected) { if (v.paused) { allowPlay(v); v.play().catch(() => {}); } enterWindowed(v); } }
     hideBtn();
     updateBtn();
   }, true);

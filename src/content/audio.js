@@ -8,6 +8,7 @@ export const EXPAND_HOLD_MS = Infinity; // after F: for as long as it is expande
 import { S } from './state.js';
 import { inputWasOnPlayer } from './geometry.js';
 import { USER_PAUSE_MS } from './config.js';
+import { allowPlay } from './autoplay.js';
 const volOf = (v) => Number(v.dataset.xvkVol) || (v.volume > 0 ? v.volume : 1);
 export const stopHold = (v) => {
   const h = v.xvkHold;
@@ -42,7 +43,7 @@ export const holdAudible = (v, audible, ms, watchVol = false, play = false) => {
     if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
     // After the expand: playing. Chrome pauses a muted autoplay video the moment it is unmuted without a
     // gesture in its own frame (RedGifs), and players pause when their box resizes.
-    if (h.want.play && v.paused && !v.ended) v.play().catch(() => {});
+    if (h.want.play && v.paused && !v.ended) { allowPlay(v); v.play().catch(() => {}); }
   };
   h.timer = setInterval(() => h.fix(), 40);
   v.addEventListener('volumechange', h.fix);

@@ -257,12 +257,115 @@
     }, 300);
   };
 
+  // src/content/geometry.js
+  var visibleFraction = (v) => {
+    const r = v.getBoundingClientRect();
+    const area = r.width * r.height;
+    if (!area) return 0;
+    let l = Math.max(r.left, 0), t = Math.max(r.top, 0), rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
+    for (let e = upOne(v); e && e !== document.body; e = upOne(e)) {
+      const cs = getComputedStyle(e);
+      if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+      const q = e.getBoundingClientRect();
+      l = Math.max(l, q.left);
+      t = Math.max(t, q.top);
+      rt = Math.min(rt, q.right);
+      b = Math.min(b, q.bottom);
+    }
+    return Math.max(0, rt - l) * Math.max(0, b - t) / area;
+  };
+  var inputWasOnPlayer = (v) => {
+    const player = v.closest(PLAYER);
+    return !player || S.lastInputTarget && player.contains(S.lastInputTarget);
+  };
+  var playerOf = (v) => v.closest(PLAYER) || v;
+  var boxOf = (v) => playerOf(v).getBoundingClientRect();
+  var within = (v, el) => v === el || playerOf(v).contains(el) || hostsOf(v).includes(el);
+
+  // src/content/targeting.js
+  var videoUnderPointer = () => {
+    if (S.mx < 0) return void 0;
+    const vs = allVideos();
+    for (const el of document.elementsFromPoint(S.mx, S.my)) {
+      const v = vs.find((v2) => within(v2, el));
+      if (v) return v;
+    }
+    const top = document.elementsFromPoint(S.mx, S.my)[0];
+    const modal = top && top.closest && top.closest('dialog, [role="dialog"], [aria-modal="true"]');
+    if (modal && !vs.some((v) => modal.contains(v) || within(v, modal))) return void 0;
+    return vs.find((v) => {
+      const r = boxOf(v);
+      return r.width > 0 && S.mx >= r.left && S.mx <= r.right && S.my >= r.top && S.my <= r.bottom;
+    });
+  };
+  var targetVideo = () => {
+    const vs = allVideos();
+    const a = document.activeElement;
+    return windowedVideo() || videoUnderPointer() || vs.find((v) => a && (v.closest(PLAYER) || v).contains(a)) || // Players that focus a wrapper around the <video> (xhamster's does): the
+    // focused element is an ancestor of the video, not inside it.
+    vs.find((v) => a && a !== document.body && a !== document.documentElement && (a.contains(v) || hostsOf(v).includes(a))) || vs.find((v) => !v.paused && visibleFraction(v) >= MIN_VISIBLE);
+  };
+
+  // src/content/autoplay.js
+  var ALLOW_MS = 2500;
+  var allowAt = /* @__PURE__ */ new WeakMap();
+  var autoplayBlocked = () => !onX && !onYouTube;
+  var allowed = (v) => performance.now() - (allowAt.get(v) || -1e9) < ALLOW_MS;
+  var autoplayBlockedNow = (v) => autoplayBlocked() && !allowed(v);
+  var allowPlay = (v) => {
+    if (v) allowAt.set(v, performance.now());
+  };
+  var videoAt = (x, y) => {
+    const vs = allVideos();
+    for (const el of document.elementsFromPoint(x, y)) {
+      const v = vs.find((w) => within(w, el));
+      if (v) return v;
+    }
+    return vs.find((w) => {
+      const r = boxOf(w);
+      return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    });
+  };
+  var onPointer = (e) => {
+    if (!e.isTrusted || e.clientX < 0) return;
+    const v = videoAt(e.clientX, e.clientY);
+    if (v && allowed(v) === false) log("autoplay-allow", { tag: tag(v) });
+    allowPlay(v);
+  };
+  var PLAY_KEYS = /^( |Spacebar|k|K|f|F|Enter)$/;
+  var onKey = (e) => {
+    if (e.isTrusted && PLAY_KEYS.test(e.key)) allowPlay(targetVideo());
+  };
+  var installAutoplay = () => {
+    if (!autoplayBlocked()) return;
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function() {
+      try {
+        if (this instanceof HTMLVideoElement && autoplayBlockedNow(this)) {
+          log("autoplay", { tag: tag(this), ct: +this.currentTime.toFixed(1), how: "play" });
+          return Promise.resolve();
+        }
+      } catch (_) {
+      }
+      return play.apply(this, arguments);
+    };
+    document.addEventListener("play", (e) => {
+      const v = e.target;
+      if (!(v instanceof HTMLVideoElement) || !autoplayBlockedNow(v)) return;
+      log("autoplay", { tag: tag(v), ct: +v.currentTime.toFixed(1), how: "event" });
+      nativePause.call(v);
+    }, true);
+    ["pointerdown", "pointerup", "click"].forEach((t) => addEventListener(t, onPointer, true));
+    addEventListener("keydown", onKey, true);
+  };
+
   // src/content/ownership.js
   var ownedAt = /* @__PURE__ */ new WeakMap();
   var settling = (v) => S.settle.video === v && performance.now() < S.settle.until;
   var onPlay = (e) => {
     const v = e.target;
     if (!(v instanceof HTMLVideoElement)) return;
+    if (autoplayBlockedNow(v)) return;
     const w = windowedVideo();
     log("play", { windowedExists: !!w, isWindowedOne: w === v, ct: +v.currentTime.toFixed(1) });
     if (S.settle.video && v !== S.settle.video && performance.now() < S.settle.until && S.settle.video.isConnected) {
@@ -327,31 +430,6 @@
     return false;
   };
 
-  // src/content/geometry.js
-  var visibleFraction = (v) => {
-    const r = v.getBoundingClientRect();
-    const area = r.width * r.height;
-    if (!area) return 0;
-    let l = Math.max(r.left, 0), t = Math.max(r.top, 0), rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
-    for (let e = upOne(v); e && e !== document.body; e = upOne(e)) {
-      const cs = getComputedStyle(e);
-      if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
-      const q = e.getBoundingClientRect();
-      l = Math.max(l, q.left);
-      t = Math.max(t, q.top);
-      rt = Math.min(rt, q.right);
-      b = Math.min(b, q.bottom);
-    }
-    return Math.max(0, rt - l) * Math.max(0, b - t) / area;
-  };
-  var inputWasOnPlayer = (v) => {
-    const player = v.closest(PLAYER);
-    return !player || S.lastInputTarget && player.contains(S.lastInputTarget);
-  };
-  var playerOf = (v) => v.closest(PLAYER) || v;
-  var boxOf = (v) => playerOf(v).getBoundingClientRect();
-  var within = (v, el) => v === el || playerOf(v).contains(el) || hostsOf(v).includes(el);
-
   // src/content/audio.js
   var HOLD_MS = 350;
   var EXPAND_HOLD_MS = Infinity;
@@ -389,8 +467,11 @@
       }
       if (v.muted !== h.want.muted) v.muted = h.want.muted;
       if (h.want.watchVol && !h.want.muted && !(v.volume > 0)) v.volume = h.want.vol;
-      if (h.want.play && v.paused && !v.ended) v.play().catch(() => {
-      });
+      if (h.want.play && v.paused && !v.ended) {
+        allowPlay(v);
+        v.play().catch(() => {
+        });
+      }
     };
     h.timer = setInterval(() => h.fix(), 40);
     v.addEventListener("volumechange", h.fix);
@@ -465,8 +546,11 @@
     styleWatch.observe(v, { attributes: true, attributeFilter: ["style"] });
     boxWatch.observe(box, { childList: true });
     document.documentElement.setAttribute("data-xvk-windowed", "");
-    if (S.win.wasPlaying) v.play().catch(() => {
-    });
+    if (S.win.wasPlaying) {
+      allowPlay(v);
+      v.play().catch(() => {
+      });
+    }
     log("enter", { src: [v.videoWidth, v.videoHeight] });
     soloEverywhere(v);
     tellParent(true);
@@ -491,8 +575,11 @@
     v.controls = controls;
     document.documentElement.removeAttribute("data-xvk-windowed");
     restoreScroll(scrolls);
-    if (wasPlaying && v.paused && v.isConnected) v.play().catch(() => {
-    });
+    if (wasPlaying && v.paused && v.isConnected) {
+      allowPlay(v);
+      v.play().catch(() => {
+      });
+    }
     log("leave", {});
     tellParent(false);
     return true;
@@ -524,30 +611,6 @@
     if (S.win) applyFit(S.win.video);
   });
   var installWindowed = () => {
-  };
-
-  // src/content/targeting.js
-  var videoUnderPointer = () => {
-    if (S.mx < 0) return void 0;
-    const vs = allVideos();
-    for (const el of document.elementsFromPoint(S.mx, S.my)) {
-      const v = vs.find((v2) => within(v2, el));
-      if (v) return v;
-    }
-    const top = document.elementsFromPoint(S.mx, S.my)[0];
-    const modal = top && top.closest && top.closest('dialog, [role="dialog"], [aria-modal="true"]');
-    if (modal && !vs.some((v) => modal.contains(v) || within(v, modal))) return void 0;
-    return vs.find((v) => {
-      const r = boxOf(v);
-      return r.width > 0 && S.mx >= r.left && S.mx <= r.right && S.my >= r.top && S.my <= r.bottom;
-    });
-  };
-  var targetVideo = () => {
-    const vs = allVideos();
-    const a = document.activeElement;
-    return windowedVideo() || videoUnderPointer() || vs.find((v) => a && (v.closest(PLAYER) || v).contains(a)) || // Players that focus a wrapper around the <video> (xhamster's does): the
-    // focused element is an ancestor of the video, not inside it.
-    vs.find((v) => a && a !== document.body && a !== document.documentElement && (a.contains(v) || hostsOf(v).includes(a))) || vs.find((v) => !v.paused && visibleFraction(v) >= MIN_VISIBLE);
   };
 
   // src/content/button.js
@@ -590,8 +653,11 @@
       else {
         const v = S.btnVideo;
         if (v && v.isConnected) {
-          if (v.paused) v.play().catch(() => {
-          });
+          if (v.paused) {
+            allowPlay(v);
+            v.play().catch(() => {
+            });
+          }
           enterWindowed(v);
         }
       }
@@ -784,16 +850,21 @@
   };
   var fullscreen = (v, key, ctx) => {
     if (!ctx.win) {
-      if (v.paused) v.play().catch(() => {
-      });
+      if (v.paused) {
+        allowPlay(v);
+        v.play().catch(() => {
+        });
+      }
     }
     return ctx.win ? leaveWindowed() : enterWindowed(v);
   };
   var escape = (v, key, ctx) => ctx.win ? leaveWindowed() : closeMedia();
   var playPause = (v) => {
-    if (v.paused) v.play().catch(() => {
-    });
-    else {
+    if (v.paused) {
+      allowPlay(v);
+      v.play().catch(() => {
+      });
+    } else {
       stopHold(v);
       nativePause.call(v);
     }
@@ -958,8 +1029,11 @@
     } else if (d.xvk === "key" && e.source === window.parent && typeof d.key === "string") {
       const v = windowedVideo() || videoUnderPointer() || targetVideo() || allVideos().find((x) => visibleFraction(x) >= MIN_VISIBLE);
       if (v) {
-        if (v.paused && (d.key === "f" || d.key === "F") && !isWindowed(v)) v.play().catch(() => {
-        });
+        if (v.paused && (d.key === "f" || d.key === "F") && !isWindowed(v)) {
+          allowPlay(v);
+          v.play().catch(() => {
+          });
+        }
         handleShortcut(v, d.key, { win: isWindowed(v) });
       }
     }
@@ -1025,6 +1099,7 @@
       }
       v.addEventListener("playing", () => {
         if (S.settle.video && v !== S.settle.video && performance.now() < S.settle.until && S.settle.video.isConnected) return;
+        if (autoplayBlockedNow(v)) return;
         playedAt.set(v, performance.now());
         onPlay({ target: v });
         pauseIfOffscreen(v, Math.min(ratio.has(v) ? ratio.get(v) : 1, visibleFraction(v)));
@@ -1081,9 +1156,11 @@
 
   // src/content/keys.js
   var togglePlay = (v) => {
-    if (v.paused) v.play().catch(() => {
-    });
-    else {
+    if (v.paused) {
+      allowPlay(v);
+      v.play().catch(() => {
+      });
+    } else {
       stopHold(v);
       nativePause.call(v);
     }
@@ -1274,6 +1351,7 @@
     installFrames();
     installScrollLock();
     installWindowed();
+    installAutoplay();
     installOwnership();
     installWatch();
     installTopGuard();

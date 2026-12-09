@@ -3,6 +3,7 @@ import { nativePause } from './config.js';
 import { enterWindowed, leaveWindowed } from './windowed.js';
 import { closeMedia } from './media.js';
 import { mute, fade, stopHold } from './audio.js';
+import { allowPlay } from './autoplay.js';
 
 const seek = (v, d) => { v.currentTime = Math.min(v.duration || Infinity, Math.max(0, v.currentTime + d)); };
 const vol = (v, d) => fade(v, d);
@@ -15,12 +16,12 @@ const fullscreen = (v, key, ctx) => {
   // Start an unplayed video before expanding: some players (sotwe) re-render on a
   // surface click and yank the <video> back out of the windowed overlay.
   if (!ctx.win) {
-    if (v.paused) v.play().catch(() => {});
+    if (v.paused) { allowPlay(v); v.play().catch(() => {}); }
   }
   return ctx.win ? leaveWindowed() : enterWindowed(v);
 };
 const escape = (v, key, ctx) => (ctx.win ? leaveWindowed() : closeMedia());
-const playPause = (v) => { if (v.paused) v.play().catch(() => {}); else { stopHold(v); nativePause.call(v); } };
+const playPause = (v) => { if (v.paused) { allowPlay(v); v.play().catch(() => {}); } else { stopHold(v); nativePause.call(v); } };
 const back10 = (v) => seek(v, -10);
 const fwd10 = (v) => seek(v, 10);
 // M toggles what you hear; see audio.js for the hold that outlasts the site re-muting it.

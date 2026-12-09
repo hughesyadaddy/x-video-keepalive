@@ -5,6 +5,7 @@ import { log, tag } from './log.js';
 import { allVideos, playHooks } from './shadow.js';
 import { isWindowed, windowedVideo } from './windowed.js';
 import { soloEverywhere } from './solo.js';
+import { autoplayBlockedNow } from './autoplay.js';
 
 export const ownedAt = new WeakMap(); // video -> time you started it
 // Entering or leaving windowed makes X re-mount its player: a second <video> appears and
@@ -15,6 +16,7 @@ export const settling = (v) => S.settle.video === v && performance.now() < S.set
 export const onPlay = (e) => {
     const v = e.target;
     if (!(v instanceof HTMLVideoElement)) return;
+    if (autoplayBlockedNow(v)) return; // no autoplay: never became playback
     const w = windowedVideo();
     log('play', { windowedExists: !!w, isWindowedOne: w === v, ct: +v.currentTime.toFixed(1) });
     if (S.settle.video && v !== S.settle.video && performance.now() < S.settle.until && S.settle.video.isConnected) {

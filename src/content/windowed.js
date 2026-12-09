@@ -8,6 +8,7 @@ import { toTop, offTop } from './toplayer.js';
 import { lockScroll, saveScroll, restoreScroll } from './scroll.js';
 import { tellParent } from './frames.js';
 import { setAudible, holdAudible, stopHold, EXPAND_HOLD_MS } from './audio.js';
+import { allowPlay } from './autoplay.js';
 
 // ---- windowed fullscreen (built in) -------------------------------------
 // The <video> moves into a fixed, full-viewport black box on <body>; a comment node marks
@@ -60,7 +61,7 @@ export const enterWindowed = (v) => {
   styleWatch.observe(v, { attributes: true, attributeFilter: ['style'] });
   boxWatch.observe(box, { childList: true });
   document.documentElement.setAttribute('data-xvk-windowed', '');
-  if (S.win.wasPlaying) v.play().catch(() => {});
+  if (S.win.wasPlaying) { allowPlay(v); v.play().catch(() => {}); }
   log('enter', { src: [v.videoWidth, v.videoHeight] });
   // The expanded video is the only one playing, whatever UI sits around it (a carousel, a sidebar
   // player, an embed in another frame).
@@ -86,7 +87,7 @@ export const leaveWindowed = () => {
   v.controls = controls;
   document.documentElement.removeAttribute('data-xvk-windowed');
   restoreScroll(scrolls);
-  if (wasPlaying && v.paused && v.isConnected) v.play().catch(() => {});
+  if (wasPlaying && v.paused && v.isConnected) { allowPlay(v); v.play().catch(() => {}); }
   log('leave', {});
   tellParent(false);
   return true;

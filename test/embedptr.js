@@ -31,7 +31,7 @@ const COVER = () => {
   const st = () => fr.evaluate(() => { const v = document.getElementById('iv'); return { paused: v.paused, muted: v.muted, t: Math.round(v.currentTime * 10) / 10, win: document.documentElement.hasAttribute('data-xvk-windowed') }; });
   const press = async (k) => { await page.evaluate(() => document.body.focus()); await page.mouse.move(280, 230); await page.keyboard.press(k); };
 
-  let s = await st(); check('cross-origin embed autoplays muted', !s.paused && s.muted, s);
+  let s = await st(); check('cross-origin embed does not autoplay (no autoplay)', s.paused && s.muted, s);
   await press('f'); await sleep(2500); s = await st();
   check('F expands it', s.win, s);
   check('F unmutes it', !s.muted, s);
