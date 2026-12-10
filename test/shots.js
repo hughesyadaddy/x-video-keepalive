@@ -39,9 +39,13 @@ const OUT = path.resolve(__dirname, '../store');
   // Expanded photo: same F, same shrink control.
   await page.evaluate(() => window.scrollTo(0, document.getElementById('photo').getBoundingClientRect().top + window.scrollY - 120));
   await sleep(600);
-  const sy = await page.evaluate(() => Math.round(window.scrollY));
-  if (!sy) throw new Error('the page did not scroll to the photo');
-  const pic = await page.$eval('#photo', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  // The pointer has to land inside the photo and inside the window: a short page cannot scroll it to the top.
+  const pic = await page.evaluate(() => {
+    const r = document.getElementById('photo').getBoundingClientRect();
+    const y = Math.min(Math.max(r.top + Math.min(r.height / 2, 120), 20), innerHeight - 20);
+    return { x: r.left + r.width / 2, y, top: Math.round(r.top), bottom: Math.round(r.bottom), h: innerHeight };
+  });
+  if (pic.top > pic.h - 20) throw new Error('the photo is not in the window: ' + JSON.stringify(pic));
   await page.mouse.move(pic.x, pic.y);
   await sleep(300);
   await page.keyboard.press('f');
