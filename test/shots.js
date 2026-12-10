@@ -61,7 +61,10 @@ const OUT = path.resolve(__dirname, '../store');
   // Settings page: the real options.html, with two sites typed in through its own controls
   // (stubbing chrome.storage does not stick in an extension page, and an empty table reads as broken).
   const opt = await browser.newPage();
-  await opt.goto(url + encodeURIComponent('../options.html'));
+  // options.html lives at the repo root, so serve that folder too: from the test folder its
+  // options.js 404s and the page shows empty defaults.
+  const root = await h.serve(path.resolve(__dirname, '..'));
+  await opt.goto(root.url + 'options.html');
   await sleep(600);
   if (!(await opt.$eval('#e', (e) => e.checked))) await opt.click('#e');
   for (const host of ['x.com', 'reddit.com']) {

@@ -6,9 +6,9 @@ const path = require('path');
 const os = require('os');
 const XVK = path.resolve(__dirname, '..');
 const WFFV = path.join(os.homedir(), 'Library/Application Support/Google/Chrome/Default/Extensions/bkcghongfpfngpdobomhdehbffibkjlh/2.0.0_0');
-exports.serve = () => new Promise((res) => {
+exports.serve = (root) => new Promise((res) => {
   const srv = http.createServer((req, r) => {
-    const f = path.join(__dirname, req.url === '/' ? 'page.html' : decodeURIComponent(req.url.split('?')[0]));
+    const f = path.join(root || __dirname, req.url === '/' ? 'page.html' : decodeURIComponent(req.url.split('?')[0]));
     if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
     const TYPES = { '.mp4': 'video/mp4', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
       '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.js': 'text/javascript',
