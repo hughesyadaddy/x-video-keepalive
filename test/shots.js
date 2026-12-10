@@ -58,22 +58,17 @@ const OUT = path.resolve(__dirname, '../store');
   await shot(page, 'shot-2-photo-expanded.png');
   await page.keyboard.press('Escape');
   await sleep(500);
-  // Settings page: the real options.html, with two sites typed in through its own controls
-  // (stubbing chrome.storage does not stick in an extension page, and an empty table reads as broken).
+  // Settings page: the real options.html, served from the repo root so its script loads, with
+  // chrome.storage stubbed before the page script runs (defineProperty: window.chrome is not assignable).
   const opt = await browser.newPage();
-  // options.html lives at the repo root, so serve that folder too: from the test folder its
-  // options.js 404s and the page shows empty defaults.
   const root = await h.serve(path.resolve(__dirname, '..'));
+  await opt.evaluateOnNewDocument(() => {
+    const store = { defaultSettings: { e: true, i: { p: 2, s: 40, h: 12, v: 12 } }, urlSettings: [{ u: 'x.com', e: true, i: { p: 0 } }, { u: 'reddit.com', e: true, i: { s: 36 } }] };
+    const fake = { storage: { sync: { get: (k, cb) => cb(store), set: (v, cb) => cb && cb() } } };
+    try { Object.defineProperty(window, 'chrome', { configurable: true, value: fake }); } catch (e) { window.chrome.storage = fake.storage; }
+  });
   await opt.goto(root.url + 'options.html');
-  await sleep(600);
-  if (!(await opt.$eval('#e', (e) => e.checked))) await opt.click('#e');
-  for (const host of ['x.com', 'reddit.com']) {
-    await opt.click('#add');
-    const rows = await opt.$$('#t tbody tr');
-    const input = await rows[rows.length - 1].$('.u');
-    await input.type(host);
-  }
-  await sleep(400);
+  await sleep(900);
   await shot(opt, 'shot-3-settings.png');
   // A plain feed with the extension running: one clip plays, the others stay quiet.
   const feed = await browser.newPage();
