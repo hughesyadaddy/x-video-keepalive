@@ -67,6 +67,12 @@ const OUT = path.resolve(__dirname, '../store');
   const feed = await browser.newPage();
   await feed.goto(url + 'demo.html');
   await sleep(1600);
+  // Park each clip on a chosen frame so the capture does not land on a trailer title card.
+  await feed.evaluate(() => {
+    const set = (id, t) => { const v = document.getElementById(id); try { v.currentTime = t; } catch (e) {} };
+    set('a', 0.8); set('b', 0.9); set('c', 0.35);
+  });
+  await sleep(120);
   await shot(feed, 'shot-4-feed.png');
   // A different video expanded, so the keys card is not the same frame as the hero card.
   const keys = await browser.newPage();
