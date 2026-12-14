@@ -6,12 +6,14 @@ import { ownedAt, settling } from './ownership.js';
 import { inputWasOnPlayer, visibleFraction } from './geometry.js';
 import { isWindowed } from './windowed.js';
 import { extActive } from './input.js';
+import { enabled } from './enable.js';
 
 // ---- the guard (x.com / twitter.com only; measured against X's player) ----
 export const installGuard = () => {
   if (!onX) return;
   HTMLMediaElement.prototype.pause = function () {
     try {
+      if (!enabled()) return nativePause.apply(this, arguments);
       if (this instanceof HTMLVideoElement && !this.ended && this.isConnected) {
         const now = performance.now();
         const started = ownedAt.get(this);

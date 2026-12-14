@@ -20,16 +20,18 @@ const entries = {
   content: 'src/content/index.js',
   bridge: 'src/bridge/index.js',
   popup: 'src/popup.js',
+  background: 'src/background.js',
   options: 'src/options.js',
 };
 
 for (const [name, entry] of Object.entries(entries)) {
   if (!existsSync(join(root, entry))) continue; // an entry not extracted yet
+  const isSw = name === 'background';
   await build({
     entryPoints: [join(root, entry)],
     outfile: join(out, name + '.js'),
     bundle: true,
-    format: 'iife', // content scripts are classic scripts: no import statements
+    format: isSw ? 'esm' : 'iife', // content scripts are classic scripts: no import statements
     target: 'chrome111',
     minify: false,
     legalComments: 'none',

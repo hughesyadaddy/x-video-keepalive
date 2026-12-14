@@ -12,8 +12,11 @@ no tracking.
   else the one you started: `Space`/`K` play-pause, `J`/`L` back/forward 10s, `←`/`→` 5s,
   `0`-`9` jump to 0-90%, `Home`/`End`, `↑`/`↓` volume, `M` mute, `<`/`>` speed, `,`/`.` frame
   step while paused.
-- **One video at a time.** Starting any video pauses the others, on every site, but an autoplay
-  never stops one you started.
+- **One video at a time.** Starting any video pauses the others on ordinary sites, but an
+  autoplay never stops one you started. Video-call pages (Google Meet, Zoom web, Teams, and the
+  rest of the list in `src/shared/settings.js`) are off by default (enable per site in the
+  toolbar popup); WebRTC streams
+  (`srcObject`) are never managed even on other pages.
 - **Tidy scrolling.** A playing video that goes more than 20% off screen is paused, whether you
   scrolled it away or swiped to the next item in a carousel. Never on YouTube, on any YouTube
   host or embed, which handles its own mini-player. Switching tabs never pauses anything.

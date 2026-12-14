@@ -8,6 +8,8 @@ import { isWindowed, windowedVideo } from './windowed.js';
 import { settling, onPlay, ownedAt } from './ownership.js';
 import { tellHasVideo } from './frames.js';
 import { autoplayBlockedNow } from './autoplay.js';
+import { isLiveMedia } from './live.js';
+import { enabled } from './enable.js';
 
 // ---- one video at a time, and nothing playing off screen -------------------
 // Both rules are enforced on the video elements themselves (plus a slow sweep), not only on
@@ -29,11 +31,11 @@ export const keeper = () => {
   return vs.reduce((a, b) => ((playedAt.get(b) || 0) >= (playedAt.get(a) || 0) ? b : a));
 };
 export const soloSweep = () => {
-  if (document.visibilityState !== 'visible') return;
+  if (!enabled() || document.visibilityState !== 'visible') return;
   const k = keeper();
   if (!k) return;
   for (const v of known()) {
-    if (v === k || !isPlaying(v) || isWindowed(v)) continue;
+    if (v === k || !isPlaying(v) || isWindowed(v) || isLiveMedia(v)) continue;
     // A video you started keeps playing when another one starts on its own (X autoplays the next card); only a video you
     // start yourself takes over, and that is the play handler's job. The sweep only tidies videos nobody asked for.
     if (ownedAt.has(v) && !ownedAt.has(k)) continue;
@@ -42,8 +44,8 @@ export const soloSweep = () => {
   }
 };
 export const pauseIfOffscreen = (v, f) => {
-  if (onYouTube || document.visibilityState !== 'visible') return;
-  if (!isPlaying(v) || isWindowed(v) || settling(v)) return;
+  if (!enabled() || onYouTube || document.visibilityState !== 'visible') return;
+  if (!isPlaying(v) || isWindowed(v) || settling(v) || isLiveMedia(v)) return;
   if (f >= KEEP_VISIBLE) return;
   log('offscreen', { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1), how: 'io' });
   nativePause.call(v);
@@ -72,7 +74,7 @@ export const watchVideos = (deep) => {
   for (const r of roots) if (r.host && r.host.isConnected) list.push(...r.querySelectorAll('video'));
   if (deep) { try { scanRoots(document); } catch (_) {} }
   for (const v of list) {
-    if (watched.has(v)) continue;
+    if (watched.has(v) || isLiveMedia(v)) continue;
     watched.add(v);
     tellHasVideo();
     try { io && io.observe(v); } catch (_) {}

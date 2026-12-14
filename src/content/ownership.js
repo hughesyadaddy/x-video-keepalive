@@ -6,6 +6,8 @@ import { allVideos, playHooks } from './shadow.js';
 import { isWindowed, windowedVideo } from './windowed.js';
 import { soloEverywhere } from './solo.js';
 import { autoplayBlockedNow } from './autoplay.js';
+import { isLiveMedia } from './live.js';
+import { enabled } from './enable.js';
 
 export const ownedAt = new WeakMap(); // video -> time you started it
 // Entering or leaving windowed makes X re-mount its player: a second <video> appears and
@@ -16,6 +18,8 @@ export const settling = (v) => S.settle.video === v && performance.now() < S.set
 export const onPlay = (e) => {
     const v = e.target;
     if (!(v instanceof HTMLVideoElement)) return;
+    if (!enabled()) return;
+    if (isLiveMedia(v)) return;
     if (autoplayBlockedNow(v)) return; // no autoplay: never became playback
     const w = windowedVideo();
     log('play', { windowedExists: !!w, isWindowedOne: w === v, ct: +v.currentTime.toFixed(1) });
@@ -34,7 +38,7 @@ export const onPlay = (e) => {
     // The one exception: a video that started on its own (autoplay) never stops one you
     // started, or the windowed one.
     allVideos().forEach((o) => {
-      if (o === v || o.paused || o.ended) return;
+      if (o === v || o.paused || o.ended || isLiveMedia(o)) return;
       if (!yours && (ownedAt.has(o) || isWindowed(o))) return;
       log('solo', { paused: tag(o), ct: +o.currentTime.toFixed(1), yours });
       nativePause.call(o);

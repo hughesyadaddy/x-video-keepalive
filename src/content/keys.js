@@ -11,6 +11,8 @@ import { videoUnderPointer, targetVideo } from './targeting.js';
 import { scheduleOffscreenCheck } from './offscreen.js';
 import { handleShortcut, isShortcut } from './shortcuts.js';
 import { playOrMuted } from './autoplay.js';
+import { isLiveMedia } from './live.js';
+import { enabled } from './enable.js';
 
 // Click on the picture toggles play/pause. Chrome's native player only starts from its
 // control bar; sites add click-to-play themselves and some (sotwe) re-render on the click,
@@ -52,10 +54,11 @@ export const installKeys = () => {
           return;
         }
       }
-      const v = isF ? windowedVideo() || (S.cfg.e ? videoUnderPointer() : undefined) : targetVideo();
+      if (!enabled()) return;
+      const v = isF ? windowedVideo() || videoUnderPointer() : targetVideo();
       // No video under the pointer: F expands the image or GIF that is.
       if (isF && !v && !S.win) {
-        const done = S.overlay ? closeMedia() : S.cfg.e && openMedia(mediaUnderPointer());
+        const done = S.overlay ? closeMedia() : openMedia(mediaUnderPointer());
         if (done) {
           log('key', { key, target: 'media', handled: true });
           e.preventDefault();
@@ -69,7 +72,7 @@ export const installKeys = () => {
         // an iframe of ours is expanded and keyboard focus is out here: tell it to leave
         grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key }, '*'); handled = true; } catch (_) {} });
       }
-      if (!v && S.cfg.e && (isF || isShortcut(key)) && (S.mx >= 0 || S.ptrFrame)) {
+      if (!v && (isF || isShortcut(key)) && (S.mx >= 0 || S.ptrFrame)) {
         // F or M with the pointer over an iframe that does not have keyboard focus (a RedGifs embed in a
         // Reddit post): hand the key to that frame. Feeds lay their own link over the embed, so the
         // iframe is usually not the top element; the biggest frame box holding the pointer wins.
@@ -112,7 +115,7 @@ export const installKeys = () => {
     'click',
     (e) => {
       const v = e.composedPath ? e.composedPath()[0] : e.target; // through shadow roots
-      if (!e.isTrusted || !(v instanceof HTMLVideoElement) || !v.controls) return;
+      if (!enabled() || !e.isTrusted || !(v instanceof HTMLVideoElement) || !v.controls || isLiveMedia(v)) return;
       const r = v.getBoundingClientRect();
       if (e.clientY > r.bottom - 48) return; // native control bar
       const wasPaused = v.paused;

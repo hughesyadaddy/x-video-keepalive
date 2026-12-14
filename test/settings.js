@@ -27,6 +27,9 @@ let fails = 0; const check = (n, ok, i) => { if (!ok) fails++; console.log((ok ?
   await set({ urlSettings: [{ u: 'localhost', e: true, i: { p: 1 } }] });
   r = await probe();
   check('site override: top left, F works', r.b && r.b.l === r.v[0] + 10 && r.win, r);
+  await set({ defaultSettings: { e: false, i: { p: 0, s: 32, h: 10, v: 10 } }, urlSettings: [] });
+  r = await probe();
+  check('global off: no button, F does nothing, solo off', (!r.b || r.b.d === 'none') && !r.win, r);
   await set({ defaultSettings: { e: true, i: { p: 0, s: 32, h: 10, v: 10 } }, urlSettings: [] });
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
   await browser.close(); process.exit(fails ? 1 : 0);
