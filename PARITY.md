@@ -49,6 +49,7 @@ origin through request interception so the hostname rule is exercised, not stubb
 | Works inside iframes: the frame is stretched over the top window | same (each frame tells its parent) | `embed.js` |
 | Works with shadow-root videos (including server-rendered ones) | same, incl. declarative shadow DOM | `dsd.js` |
 | Enable/disable per site, with longest-matching-URL rule | same storage keys (`defaultSettings`, `urlSettings`), so old settings carry over | `settings.js`, `rules.js` 4 |
+| No extension on video-call hosts (Meet, Zoom web, Teams, …) | default off on conference hosts; popup per-site override; master off stops every hook | `conference.js`, `masteroff.js`, `livemedia.js`, `unit/conference.mjs` |
 | Popup switch for the current site | same, plus an Options button | `settings.js` |
 | Recalculate button positions on scroll and resize | same, per animation frame | `rules.js` 3 |
 | `f` toggles windowed fullscreen | same (already in this extension, and no second extension needed) | `standalone.js` |

@@ -4,7 +4,10 @@
 cd "$(dirname "$0")"
 CH=${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}
 bad=0
-for t in features rules xguard media standalone youtube inputs xremount embed embedlink scrollkeep xform settings dsd bridge-orphan feed scrollbar mute embedpause embedptr multiframe embedkey autoplay embedscroll embedexpand embedfocus regress; do
+node unit/conference.mjs >/dev/null && unit_ok=ok || unit_ok=FAIL
+echo "$unit_ok unit-conference"
+[ "$unit_ok" = ok ] || bad=1
+for t in features rules masteroff xguard media standalone youtube conference livemedia inputs xremount embed embedlink scrollkeep xform settings dsd bridge-orphan feed scrollbar mute embedpause embedptr multiframe embedkey autoplay embedscroll embedexpand embedfocus regress; do
   case $t in
     embed|feed|scrollbar) out=$(timeout 150 node $t.js ../content.js "$CH" 2>&1 | tail -3 | tr '\n' ' ') ;;
     *) out=$(timeout 150 node $t.js "$CH" 2>&1 | tail -3 | tr '\n' ' ') ;;

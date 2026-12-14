@@ -11,6 +11,8 @@ import { S } from './state.js';
 import { onSoloMessage } from './solo.js';
 import { handleShortcut } from './shortcuts.js';
 import { playOrMuted } from './autoplay.js';
+import { isLiveMedia } from './live.js';
+import { enabled } from './enable.js';
 
 // ---- videos inside iframes (RedGifs and other embeds) --------------------------------
 // This script runs in every frame. Windowed inside an iframe only fills the iframe, so the
@@ -54,8 +56,9 @@ export const playingFrames = new Map();
 export const tellPlaying = (on) => { if (inFrame) try { parent.postMessage({ xvk: 'state', playing: on }, '*'); } catch (_) {} };
 // Stop what a scrolled-away embed was playing, and pass the message on to frames inside it.
 export const pauseEmbed = (how) => {
+  if (!enabled()) return;
   allVideos().forEach((v) => {
-    if (v.paused || v.ended || isWindowed(v)) return;
+    if (v.paused || v.ended || isWindowed(v) || isLiveMedia(v)) return;
     log('offscreen', { visible: +visibleFraction(v).toFixed(2), ct: +v.currentTime.toFixed(1), how });
     nativePause.call(v);
   });
@@ -64,7 +67,7 @@ export const pauseEmbed = (how) => {
 // The parent knows where each embed sits in its viewport, so it pauses one that scrolls away,
 // exactly as it does for its own videos.
 export const sweepFrames = () => {
-  if (document.visibilityState !== 'visible') return;
+  if (!enabled() || document.visibilityState !== 'visible') return;
   for (const [f, on] of [...playingFrames]) {
     if (!f.isConnected) { playingFrames.delete(f); continue; }
     if (!on) continue;

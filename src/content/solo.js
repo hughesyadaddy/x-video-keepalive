@@ -4,12 +4,15 @@ import { allVideos } from './shadow.js';
 import { log, tag } from './log.js';
 import { ownedAt } from './ownership.js';
 import { isWindowed } from './windowed.js';
+import { isLiveMedia } from './live.js';
+import { enabled } from './enable.js';
 
 // Pause every video in this document except `keep`. With `spare`, a video you started or the expanded one is left
 // alone (a video that began on its own, like an autoplay, must never stop what you are watching).
 export const pauseOthers = (keep, spare) => {
+  if (!enabled()) return;
   allVideos().forEach((o) => {
-    if (o === keep || o.paused || o.ended) return;
+    if (o === keep || o.paused || o.ended || isLiveMedia(o)) return;
     if (spare && (ownedAt.has(o) || isWindowed(o))) return;
     log('solo', { paused: tag(o), ct: +o.currentTime.toFixed(1), how: 'expand' });
     nativePause.call(o);

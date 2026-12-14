@@ -6,6 +6,7 @@ import { boxOf } from './geometry.js';
 import { toTop, offTop } from './toplayer.js';
 import { closeMedia } from './media.js';
 import { playOrMuted } from './autoplay.js';
+import { enabled } from './enable.js';
 
 // ---- expand button -------------------------------------------------------
 // A small button in the top-right corner of the video under the pointer (and of the screen
@@ -67,7 +68,7 @@ const place = (btn, r) => {
   btn.style.setProperty('display', 'flex', 'important');
 };
 const showShrinkOnMedia = () => {
-  if (!S.cfg.e) return hideBtn();
+  if (!enabled()) return hideBtn();
   if (!S.btn) S.btn = makeBtn();
   const btn = S.btn;
   const home = S.overlay.box;
@@ -81,7 +82,7 @@ const showShrinkOnMedia = () => {
 };
 export const updateBtn = () => {
   btnRaf = 0;
-  if (!document.documentElement || document.fullscreenElement || !S.cfg.e) return hideBtn();
+  if (!document.documentElement || document.fullscreenElement || !enabled()) return hideBtn();
   // An expanded image or GIF gets the same shrink icon a windowed video has. A normal picture
   // never gets a hover button; F is its only way in.
   if (S.overlay && !S.win) return showShrinkOnMedia();
@@ -117,7 +118,6 @@ export const installButton = () => {
   // Settings from bridge.js (same ones the old Windowed Fullscreen extension had): on/off per
   // site, and the button's corner, size and margins.
   document.addEventListener('xvk-config', (e) => { try { Object.assign(S.cfg, JSON.parse(e.detail)); } catch (_) {} });
-  document.dispatchEvent(new Event('xvk-hello'));
   ['mousemove', 'pointermove', 'mouseover', 'scroll', 'resize'].forEach((t) => addEventListener(t, queueBtn, { capture: true, passive: true }));
   addEventListener('mouseout', (e) => { if (!e.relatedTarget && (S.mx < 0)) hideBtn(); }, { capture: true, passive: true });
   setInterval(() => { if (S.btn && S.btn.style.display !== 'none') queueBtn(); }, 500);

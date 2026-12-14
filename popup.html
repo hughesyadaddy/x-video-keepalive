@@ -1,6 +1,46 @@
-<!doctype html><meta charset="utf-8"><style>body{font:14px system-ui,sans-serif;width:260px;margin:12px;color:#1c2126}h1{font-size:15px;display:flex;align-items:center;gap:8px;margin:0 0 8px}h1 img{width:24px;height:24px}label{display:block;margin:8px 0}button{font:inherit;padding:4px 10px;width:100%;margin-top:6px;cursor:pointer}p{font-size:12px;color:#6b7580;margin:6px 0 0}</style>
-<h1><img src="icons/icon-48.png" alt=""> PlayFrame</h1>
-<label><input type="checkbox" id="site"> Enabled on <b id="host"></b></label>
-<button id="opts">Options</button>
-<p>F or the expand button for windowed fullscreen, Esc to leave.</p>
+<!doctype html>
+<meta charset="utf-8">
+<title>PlayFrame</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; width: 300px; margin: 0; color: #1c2126; }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 8px; border-bottom: 1px solid #e8eaed; }
+  header img { width: 28px; height: 28px; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  main { padding: 12px 14px 14px; }
+  .status { font-size: 13px; font-weight: 600; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: #e8f5e9; color: #1b5e20; }
+  .status[data-on="0"] { background: #fbe9e7; color: #bf360c; }
+  .row { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0; }
+  .row input { margin-top: 3px; }
+  .row label { flex: 1; cursor: pointer; }
+  .row label strong { display: block; font-size: 13px; }
+  .row label span { display: block; font-size: 12px; color: #5f6368; margin-top: 2px; }
+  .note { font-size: 12px; color: #5f6368; background: #f1f3f4; border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
+  button { font: inherit; width: 100%; margin-top: 12px; padding: 8px 10px; border-radius: 8px; border: 1px solid #dadce0; background: #fff; cursor: pointer; }
+  button:hover { background: #f8f9fa; }
+  .hint { font-size: 11px; color: #80868b; margin: 10px 0 0; }
+</style>
+<header>
+  <img src="icons/icon-48.png" alt="">
+  <h1>PlayFrame</h1>
+</header>
+<main>
+  <p class="status" id="status" data-on="1">Loading…</p>
+  <div class="row">
+    <input type="checkbox" id="global" checked>
+    <label for="global">
+      <strong>PlayFrame on everywhere (default)</strong>
+      <span>When off, nothing runs on any site unless you enable a site below or in Options.</span>
+    </label>
+  </div>
+  <div class="row">
+    <input type="checkbox" id="site" checked>
+    <label for="site">
+      <strong id="site-label">On for this site</strong>
+      <span>Applies to <b id="host">…</b> on this tab. Changes apply immediately.</span>
+    </label>
+  </div>
+  <p class="note" id="builtin" hidden></p>
+  <button type="button" id="opts">More settings (button size, corners…)</button>
+  <p class="hint">Tip: F or the expand button = windowed fullscreen. Esc to leave.</p>
+</main>
 <script src="popup.js"></script>

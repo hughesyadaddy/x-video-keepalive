@@ -6,6 +6,8 @@ import { allVideos } from './shadow.js';
 import { within, visibleFraction } from './geometry.js';
 import { isWindowed } from './windowed.js';
 import { settling } from './ownership.js';
+import { isLiveMedia } from './live.js';
+import { enabled } from './enable.js';
 
 // A playing video that goes more than 20% off screen is paused, on every site. Only
 // your own scrolling, a click away from any video (a carousel's arrows) or a key we did
@@ -14,9 +16,9 @@ import { settling } from './ownership.js';
 let offscreenCheck = 0;
 export const pauseOffscreen = () => {
   offscreenCheck = 0;
-  if (onYouTube || document.visibilityState !== 'visible') return;
+  if (!enabled() || onYouTube || document.visibilityState !== 'visible') return;
   allVideos().forEach((v) => {
-    if (v.paused || v.ended || isWindowed(v)) return;
+    if (v.paused || v.ended || isWindowed(v) || isLiveMedia(v)) return;
     if (settling(v)) { scheduleOffscreenCheck(S.settle.until - performance.now() + 100); return; } // X is still re-rendering after F/Esc
     const f = visibleFraction(v);
     if (f < KEEP_VISIBLE) {
