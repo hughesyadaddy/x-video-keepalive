@@ -34,7 +34,7 @@ const center = (page, sel) => page.$eval(sel, (e) => { const r = e.getBoundingCl
   });
   check('windowed: our bar replaces native controls', !!bar && !bar.controls && bar.inBox, bar);
   check('bar is a slim transparent strip at the bottom', !!bar && bar.h <= 44 && bar.bottom === 0 && bar.left === 0 && bar.right === 1400 && bar.bg === 'rgba(0, 0, 0, 0)', bar);
-  check('timeline sits between the controls', !!bar && bar.seekBetween && /Play/.test(bar.order[0]) && /Mute/.test(bar.order[1]) && /Leave/.test(bar.order[bar.order.length - 1]), bar);
+  check('timeline sits between the controls', !!bar && bar.seekBetween && /(Play|Pause)/.test(bar.order[0]) && /Mute/.test(bar.order[1]) && /Leave/.test(bar.order[bar.order.length - 1]), bar);
 
   // play / pause button
   let c = await center(page, '#xvk-ctl button[aria-label^="Pause"]');

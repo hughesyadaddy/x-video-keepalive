@@ -1257,7 +1257,6 @@
     bar.append(play, mute2, seek2, time, exit);
     box.appendChild(bar);
     ["pointerdown", "pointerup", "pointermove", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "wheel"].forEach((t) => bar.addEventListener(t, (e) => e.stopPropagation(), false));
-    bar.addEventListener("pointerdown", (e) => e.stopPropagation(), true);
     let dragging = false;
     let raf = 0;
     const duration = () => isFinite(v.duration) && v.duration > 0 && !isLiveMedia(v) ? v.duration : 0;

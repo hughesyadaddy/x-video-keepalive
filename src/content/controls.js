@@ -90,7 +90,6 @@ export const mountControls = (box, v) => {
   // Nothing the site has on the document should react to a click on our controls.
   ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'wheel'].forEach((t) =>
     bar.addEventListener(t, (e) => e.stopPropagation(), false));
-  bar.addEventListener('pointerdown', (e) => e.stopPropagation(), true);
 
   let dragging = false;
   let raf = 0;
