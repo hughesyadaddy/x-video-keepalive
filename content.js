@@ -376,43 +376,6 @@
     playHooks.push(onPlay);
   };
 
-  // src/content/solo.js
-  var pauseOthers = (keep, spare) => {
-    if (!enabled()) return;
-    allVideos().forEach((o) => {
-      if (o === keep || o.paused || o.ended || isLiveMedia(o)) return;
-      if (spare && (ownedAt.has(o) || isWindowed(o))) return;
-      log2("solo", { paused: tag(o), ct: +o.currentTime.toFixed(1), how: "expand" });
-      nativePause.call(o);
-    });
-  };
-  var frames = () => [...document.querySelectorAll("iframe")];
-  var post = (w, msg) => {
-    try {
-      w.postMessage(msg, "*");
-    } catch (_) {
-    }
-  };
-  var soloEverywhere = (keep, own = true) => {
-    pauseOthers(keep, !own);
-    if (window !== window.top) post(window.parent, { xvk: "solo-up", own });
-    for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: "solo-down", own });
-  };
-  var onSoloMessage = (e, d) => {
-    if (d.xvk === "solo-down" && e.source === window.parent) {
-      pauseOthers(null, d.own === false);
-      for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: "solo-down", own: d.own });
-      return true;
-    }
-    if (d.xvk === "solo-up") {
-      pauseOthers(null, d.own === false);
-      if (window !== window.top) post(window.parent, { xvk: "solo-up", own: d.own });
-      for (const f of frames()) if (f.contentWindow && f.contentWindow !== e.source) post(f.contentWindow, { xvk: "solo-down", own: d.own });
-      return true;
-    }
-    return false;
-  };
-
   // src/content/scroll.js
   var lockScroll = () => {
     if (document.getElementById("xvk-style")) return;
@@ -467,6 +430,68 @@
         if (e.isTrusted) dropHold();
       }, { capture: true, passive: true, once: true }));
     }, 250);
+  };
+
+  // src/content/toplayer.js
+  var onTop = /* @__PURE__ */ new Set();
+  var toTop = (el) => {
+    if (!el || onTop.has(el) || !el.isConnected) return;
+    try {
+      el.setAttribute("popover", "manual");
+      el.showPopover();
+      onTop.add(el);
+    } catch (_) {
+    }
+  };
+  var offTop = (el) => {
+    if (!el || !onTop.has(el)) return;
+    onTop.delete(el);
+    try {
+      if (el.matches(":popover-open")) el.hidePopover();
+    } catch (_) {
+    }
+  };
+  var release = (el) => {
+    offTop(el);
+    try {
+      el.removeAttribute("popover");
+    } catch (_) {
+    }
+  };
+  var seenTop = /* @__PURE__ */ new WeakSet();
+  var installTopGuard = () => {
+    setInterval(() => {
+      for (const f of grown.keys()) {
+        if (!f.isConnected) continue;
+        try {
+          if (!f.matches(":popover-open")) toTop(f);
+        } catch (_) {
+        }
+      }
+      const b = S.win && S.win.box || S.overlay && S.overlay.box;
+      if (!b || !b.isConnected) return;
+      let fresh = false;
+      try {
+        if (!b.matches(":popover-open")) {
+          toTop(b);
+          fresh = true;
+        }
+        const others = [...document.querySelectorAll(":popover-open, dialog:modal")].filter((e) => e !== b && !b.contains(e) && e !== S.btn);
+        for (const o of others) if (!seenTop.has(o)) {
+          seenTop.add(o);
+          fresh = true;
+        }
+        if (fresh) {
+          offTop(b);
+          toTop(b);
+          if (S.btn && S.btn.isConnected && S.btn.matches(":popover-open")) {
+            offTop(S.btn);
+            toTop(S.btn);
+          }
+        }
+      } catch (_) {
+      }
+    }, 300);
   };
 
   // src/content/button.js
@@ -1050,7 +1075,7 @@
     const d = e.data;
     if (!d || typeof d !== "object") return;
     if (onSoloMessage(e, d)) return;
-    if (d.xvk === "ptr") {
+    if (d.xvk === "ptr" && typeof d.on === "boolean") {
       const f = iframeOf(e.source);
       if (!f) return;
       S.ptrFrame = d.on ? f : null;
@@ -1071,22 +1096,22 @@
       }
       return;
     }
-    if (d.xvk === "state") {
+    if (d.xvk === "state" && typeof d.playing === "boolean") {
       const f = iframeOf(e.source);
       if (f) playingFrames.set(f, !!d.playing);
       return;
     }
     if (d.xvk === "pause") {
-      pauseEmbed("parent");
+      if (iframeOf(e.source)) pauseEmbed("parent");
       return;
     }
     if (d.xvk === "hasvideo") {
       const f = iframeOf(e.source);
       if (f) videoFrames.add(f);
       tellHasVideo();
-    } else if (d.xvk === "frame") {
+    } else if (d.xvk === "frame" && typeof d.on === "boolean") {
       const f = iframeOf(e.source);
-      if (!f) return;
+      if (!f || !videoFrames.has(f)) return;
       if (d.on) {
         if (!grown.has(f)) grown.set(f, f.getAttribute("style"));
         for (const [k, val] of GROW) f.style.setProperty(k, val, "important");
@@ -1110,7 +1135,7 @@
         } catch (_2) {
         }
       });
-    } else if (d.xvk === "key" && e.source === window.parent && typeof d.key === "string") {
+    } else if (d.xvk === "key" && e.source === window.parent && typeof d.key === "string" && d.key.length < 20) {
       const v = windowedVideo() || videoUnderPointer() || targetVideo() || allVideos().find((x) => visibleFraction(x) >= MIN_VISIBLE);
       if (v) {
         if (v.paused && (d.key === "f" || d.key === "F") && !isWindowed(v)) playOrMuted(v);
@@ -1119,66 +1144,41 @@
     }
   };
 
-  // src/content/toplayer.js
-  var onTop = /* @__PURE__ */ new Set();
-  var toTop = (el) => {
-    if (!el || onTop.has(el) || !el.isConnected) return;
+  // src/content/solo.js
+  var pauseOthers = (keep, spare) => {
+    if (!enabled()) return;
+    allVideos().forEach((o) => {
+      if (o === keep || o.paused || o.ended || isLiveMedia(o)) return;
+      if (spare && (ownedAt.has(o) || isWindowed(o))) return;
+      log2("solo", { paused: tag(o), ct: +o.currentTime.toFixed(1), how: "expand" });
+      nativePause.call(o);
+    });
+  };
+  var frames = () => [...document.querySelectorAll("iframe")];
+  var post = (w, msg) => {
     try {
-      el.setAttribute("popover", "manual");
-      el.showPopover();
-      onTop.add(el);
+      w.postMessage(msg, "*");
     } catch (_) {
     }
   };
-  var offTop = (el) => {
-    if (!el || !onTop.has(el)) return;
-    onTop.delete(el);
-    try {
-      if (el.matches(":popover-open")) el.hidePopover();
-    } catch (_) {
-    }
+  var soloEverywhere = (keep, own = true) => {
+    pauseOthers(keep, !own);
+    if (window !== window.top) post(window.parent, { xvk: "solo-up", own });
+    for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: "solo-down", own });
   };
-  var release = (el) => {
-    offTop(el);
-    try {
-      el.removeAttribute("popover");
-    } catch (_) {
+  var onSoloMessage = (e, d) => {
+    if (d.xvk === "solo-down" && e.source === window.parent) {
+      pauseOthers(null, d.own === false);
+      for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: "solo-down", own: d.own });
+      return true;
     }
-  };
-  var seenTop = /* @__PURE__ */ new WeakSet();
-  var installTopGuard = () => {
-    setInterval(() => {
-      for (const f of grown.keys()) {
-        if (!f.isConnected) continue;
-        try {
-          if (!f.matches(":popover-open")) toTop(f);
-        } catch (_) {
-        }
-      }
-      const b = S.win && S.win.box || S.overlay && S.overlay.box;
-      if (!b || !b.isConnected) return;
-      let fresh = false;
-      try {
-        if (!b.matches(":popover-open")) {
-          toTop(b);
-          fresh = true;
-        }
-        const others = [...document.querySelectorAll(":popover-open, dialog:modal")].filter((e) => e !== b && !b.contains(e) && e !== S.btn);
-        for (const o of others) if (!seenTop.has(o)) {
-          seenTop.add(o);
-          fresh = true;
-        }
-        if (fresh) {
-          offTop(b);
-          toTop(b);
-          if (S.btn && S.btn.isConnected && S.btn.matches(":popover-open")) {
-            offTop(S.btn);
-            toTop(S.btn);
-          }
-        }
-      } catch (_) {
-      }
-    }, 300);
+    if (d.xvk === "solo-up" && iframeOf(e.source)) {
+      pauseOthers(null, d.own === false);
+      if (window !== window.top) post(window.parent, { xvk: "solo-up", own: d.own });
+      for (const f of frames()) if (f.contentWindow && f.contentWindow !== e.source) post(f.contentWindow, { xvk: "solo-down", own: d.own });
+      return true;
+    }
+    return false;
   };
 
   // src/content/windowed.js

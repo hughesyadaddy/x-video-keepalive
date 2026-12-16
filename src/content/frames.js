@@ -110,7 +110,7 @@ const onMessage = (e) => {
   const d = e.data;
   if (!d || typeof d !== 'object') return;
   if (onSoloMessage(e, d)) return;
-  if (d.xvk === 'ptr') {
+  if (d.xvk === 'ptr' && typeof d.on === 'boolean') {
     const f = iframeOf(e.source);
     if (!f) return;
     S.ptrFrame = d.on ? f : null;
@@ -126,19 +126,19 @@ const onMessage = (e) => {
     if (inFrame) { ptrSent = false; tellPointer(!!d.on); } // and up again, for frames inside frames
     return;
   }
-  if (d.xvk === 'state') {
+  if (d.xvk === 'state' && typeof d.playing === 'boolean') {
     const f = iframeOf(e.source);
     if (f) playingFrames.set(f, !!d.playing);
     return;
   }
-  if (d.xvk === 'pause') { pauseEmbed('parent'); return; }
+  if (d.xvk === 'pause') { if (iframeOf(e.source)) pauseEmbed('parent'); return; }
   if (d.xvk === 'hasvideo') {
     const f = iframeOf(e.source);
     if (f) videoFrames.add(f);
     tellHasVideo(); // and up again, for frames inside frames
-  } else if (d.xvk === 'frame') {
+  } else if (d.xvk === 'frame' && typeof d.on === 'boolean') {
     const f = iframeOf(e.source);
-    if (!f) return;
+    if (!f || !videoFrames.has(f)) return; // only an embed that told us it holds a video may take over the page
     if (d.on) {
       if (!grown.has(f)) grown.set(f, f.getAttribute('style'));
       for (const [k, val] of GROW) f.style.setProperty(k, val, 'important');
@@ -154,7 +154,7 @@ const onMessage = (e) => {
     }
   } else if (d.xvk === 'key' && e.source === window.parent && d.key === 'Escape') {
     if (S.win) leaveWindowed(); else if (S.overlay) closeMedia(); else grown.forEach((_, f) => { try { f.contentWindow.postMessage({ xvk: 'key', key: 'Escape' }, '*'); } catch (_) {} });
-  } else if (d.xvk === 'key' && e.source === window.parent && typeof d.key === 'string') {
+  } else if (d.xvk === 'key' && e.source === window.parent && typeof d.key === 'string' && d.key.length < 20) {
     // A key the top page forwarded because the pointer is over this frame or this frame is expanded.
     // It runs the same shortcut table as a key typed here, so F unmutes on expand and M toggles mute
     // exactly as on the page itself. The page laid its own link over this frame, so no pointer event

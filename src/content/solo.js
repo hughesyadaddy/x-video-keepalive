@@ -6,6 +6,7 @@ import { ownedAt } from './ownership.js';
 import { isWindowed } from './windowed.js';
 import { isLiveMedia } from './live.js';
 import { enabled } from './enable.js';
+import { iframeOf } from './frames.js';
 
 // Pause every video in this document except `keep`. With `spare`, a video you started or the expanded one is left
 // alone (a video that began on its own, like an autoplay, must never stop what you are watching).
@@ -38,7 +39,7 @@ export const onSoloMessage = (e, d) => {
     for (const f of frames()) if (f.contentWindow) post(f.contentWindow, { xvk: 'solo-down', own: d.own });
     return true;
   }
-  if (d.xvk === 'solo-up') {
+  if (d.xvk === 'solo-up' && iframeOf(e.source)) {
     pauseOthers(null, d.own === false);
     if (window !== window.top) post(window.parent, { xvk: 'solo-up', own: d.own });
     for (const f of frames()) if (f.contentWindow && f.contentWindow !== e.source) post(f.contentWindow, { xvk: 'solo-down', own: d.own });
