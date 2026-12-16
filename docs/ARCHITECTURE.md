@@ -22,6 +22,7 @@ Why: `content.js` is one 880-line closure. Everything shares state through `let`
 | # | File | Owns (old content.js names) | Exports |
 | - | --- | --- | --- |
 | 1 | `config.js` | constants, `onYouTube`, `onX` (`__FORCE_X__ \|\| regex`), `inFrame`, `nativePause` | named consts |
+| 1a | `policy.js` | `PAUSE_VISIBLE` rule, `WATCH` thresholds, `hasContentBelow`, `mayPauseOffscreen`, `isOffscreen`: the one place that decides an off-screen pause | `isOffscreen, mayPauseOffscreen, hasContentBelow, WATCH` |
 | 1b | `conference.js` | `CONFERENCE_HOSTS`, `onConference`, manifest exclude list | same |
 | 1c | `live.js` | `isLiveMedia` (MediaStream on a `<video>`) | same |
 | 2 | `state.js` | `S`: `win, overlay, lastInputAt, lastInputTarget, extAt, extLast, settle, mx, my, btn, btnVideo, cfg, claimed` | `S` |

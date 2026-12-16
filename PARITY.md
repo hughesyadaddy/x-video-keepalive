@@ -50,7 +50,9 @@ origin through request interception so the hostname rule is exercised, not stubb
 | Works with shadow-root videos (including server-rendered ones) | same, incl. declarative shadow DOM | `dsd.js` |
 | Enable/disable per site, with longest-matching-URL rule | same storage keys (`defaultSettings`, `urlSettings`), so old settings carry over | `settings.js`, `rules.js` 4 |
 | No extension on video-call hosts (Meet, Zoom web, Teams, …) | default off on conference hosts; popup per-site override; master off stops every hook | `conference.js`, `masteroff.js`, `livemedia.js`, `unit/conference.mjs` |
-| Popup switch for the current site | same, plus an Options button | `settings.js` |
+| Popup switch for the current site | same, plus an Options button | `settings.js`, `unit/sites.mjs` |
+| Right-click the toolbar icon to turn PlayFrame off/on for this site or everywhere | context menu on the action icon | `background.js` |
+| Off-screen pause | over 70% off screen pauses, except on YouTube and watch layouts (one big player with a page under it) | `policy.js`, `watchlayout.js` |
 | Recalculate button positions on scroll and resize | same, per animation frame | `rules.js` 3 |
 | `f` toggles windowed fullscreen | same (already in this extension, and no second extension needed) | `standalone.js` |
 
