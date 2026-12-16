@@ -6,7 +6,8 @@ import { closeMedia } from './media.js';
 import { videoUnderPointer, targetVideo } from './targeting.js';
 import { allVideos, roots } from './shadow.js';
 import { visibleFraction } from './geometry.js';
-import { MIN_VISIBLE, KEEP_VISIBLE, inFrame, nativePause } from './config.js';
+import { MIN_VISIBLE, inFrame, nativePause } from './config.js';
+import { isOffscreen, mayPauseOffscreen } from './policy.js';
 import { S } from './state.js';
 import { onSoloMessage } from './solo.js';
 import { handleShortcut } from './shortcuts.js';
@@ -77,7 +78,7 @@ export const sweepFrames = () => {
     const l = Math.max(r.left, 0), t = Math.max(r.top, 0);
     const rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
     const frac = (Math.max(0, rt - l) * Math.max(0, b - t)) / area;
-    if (frac < KEEP_VISIBLE) {
+    if (isOffscreen(frac) && mayPauseOffscreen(r, f)) {
       log('offscreen-frame', { visible: +frac.toFixed(2), how: 'parent' });
       try { f.contentWindow.postMessage({ xvk: 'pause' }, '*'); } catch (_) {}
     }

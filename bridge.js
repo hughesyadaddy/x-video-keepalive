@@ -31,11 +31,24 @@
   };
   var DEFAULT_UI = { p: 0, s: 32, h: 10, v: 10 };
   var pick = (a, b, dflt) => a === void 0 || a === null || a === -1 || a === "" ? b === void 0 || b === null || b === "" ? dflt : b : a;
+  var isHostRule = (u) => /^[a-z0-9.-]+$/i.test(u) && u.includes(".");
+  var hostOf = (href) => {
+    try {
+      return new URL(href).hostname.toLowerCase();
+    } catch (_) {
+      return "";
+    }
+  };
+  var ruleMatches = (u, href) => {
+    if (!isHostRule(u)) return href.includes(u);
+    const h = hostOf(href), r = u.toLowerCase();
+    return h === r || h.endsWith("." + r);
+  };
   var matchUrlSetting = (urlSettings, href) => {
     let best = null;
     for (const s of urlSettings || []) {
       if (!s || !s.u) continue;
-      if (href.includes(s.u) && (!best || s.u.length > best.u.length)) best = s;
+      if (ruleMatches(s.u, href) && (!best || s.u.length > best.u.length)) best = s;
     }
     return best;
   };

@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>watch layout</title>
+<style>html,body{margin:0}body{padding-top:40px;font:16px sans-serif}video{display:block;background:#000;margin:0 0 40px 40px}.c{height:1800px}</style>
+<body><script>
+const m = new URLSearchParams(location.search).get('m') || 'feed';
+const cfg = { watch: [['a', 960, 540]], feed: [['a', 480, 270], ['b', 480, 270], ['c', 480, 270]],
+  bigfeed: [['a', 1000, 560], ['b', 1000, 560], ['c', 1000, 560]], small: [['a', 400, 225]] }[m];
+for (const [id, w, h] of cfg) { document.body.insertAdjacentHTML('beforeend', `<video id="${id}" src="clip.mp4" width="${w}" height="${h}" muted loop playsinline></video>`); }
+document.body.insertAdjacentHTML('beforeend', m === 'watch' || m === 'small' ? '<div class="c">comments</div>' : '<div style="height:200px">end</div>');
+</script></body>

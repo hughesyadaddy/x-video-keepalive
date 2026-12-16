@@ -38,14 +38,36 @@ const pick = (a, b, dflt) =>
       : b
     : a;
 
-/** Longest `urlSettings[].u` substring match against `href`, same rule as the options page. */
+// A saved site is either a bare host ("example.com": that host and its subdomains, never "box.com" for "x.com") or
+// free text from the options page ("reddit.com/r/": the address contains it).
+const isHostRule = (u) => /^[a-z0-9.-]+$/i.test(u) && u.includes('.');
+const hostOf = (href) => { try { return new URL(href).hostname.toLowerCase(); } catch (_) { return ''; } };
+const ruleMatches = (u, href) => {
+  if (!isHostRule(u)) return href.includes(u);
+  const h = hostOf(href), r = u.toLowerCase();
+  return h === r || h.endsWith('.' + r);
+};
+
+/** Longest `urlSettings[].u` match against `href`: host rules by hostname, other text by substring (options page). */
 export const matchUrlSetting = (urlSettings, href) => {
   let best = null;
   for (const s of urlSettings || []) {
     if (!s || !s.u) continue;
-    if (href.includes(s.u) && (!best || s.u.length > best.u.length)) best = s;
+    if (ruleMatches(s.u, href) && (!best || s.u.length > best.u.length)) best = s;
   }
   return best;
+};
+
+/** The one way to turn PlayFrame on or off for a host (popup and toolbar right-click menu both call it).
+ *  Returns the new urlSettings list. Back to the default for that host removes the entry. */
+export const withSiteEnabled = (urlSettings, host, on, globalOn = true) => {
+  const list = (urlSettings || []).filter((x) => x && x.u);
+  const old = list.find((x) => x.u === host);
+  const rest = list.filter((x) => x.u !== host);
+  const dflt = globalOn && !conferenceHostMatch(host);
+  const hasUi = old && old.i && Object.values(old.i).some((v) => v !== undefined && v !== null && v !== '' && v !== -1);
+  if (on === dflt && !hasUi) return rest;
+  return [...rest, { u: host, e: on, i: (old && old.i) || {} }];
 };
 
 export const resolveSettings = (data, hostname, href) => {

@@ -31,11 +31,24 @@
   };
   var DEFAULT_UI = { p: 0, s: 32, h: 10, v: 10 };
   var pick = (a, b, dflt) => a === void 0 || a === null || a === -1 || a === "" ? b === void 0 || b === null || b === "" ? dflt : b : a;
+  var isHostRule = (u) => /^[a-z0-9.-]+$/i.test(u) && u.includes(".");
+  var hostOf = (href) => {
+    try {
+      return new URL(href).hostname.toLowerCase();
+    } catch (_) {
+      return "";
+    }
+  };
+  var ruleMatches = (u, href) => {
+    if (!isHostRule(u)) return href.includes(u);
+    const h = hostOf(href), r = u.toLowerCase();
+    return h === r || h.endsWith("." + r);
+  };
   var matchUrlSetting = (urlSettings, href) => {
     let best = null;
     for (const s of urlSettings || []) {
       if (!s || !s.u) continue;
-      if (href.includes(s.u) && (!best || s.u.length > best.u.length)) best = s;
+      if (ruleMatches(s.u, href) && (!best || s.u.length > best.u.length)) best = s;
     }
     return best;
   };
@@ -109,7 +122,7 @@
   var EXT_WINDOW_MS = 3e3;
   var EXT_ROLLING_MS = 1500;
   var MIN_VISIBLE = 0.3;
-  var KEEP_VISIBLE = 0.8;
+  var PAUSE_VISIBLE = 0.3;
   var SETTLE_MS = 3500;
   var BOX_ID = "xvk-windowed";
   var PLAYER = '[data-testid="videoPlayer"]';
@@ -678,6 +691,70 @@
     return true;
   };
 
+  // src/content/policy.js
+  var WATCH = {
+    minWidth: 0.5,
+    // the player is at least half as wide as the viewport ...
+    minArea: 0.25,
+    // ... and covers at least a quarter of it ("takes up most of the screen")
+    maxTop: 0.6,
+    // it starts in the upper part of the page, not halfway down an article
+    roomBelow: 0.35,
+    // there is at least a third of a viewport of page left under it
+    rivalArea: 0.5
+    // another player at least half its size means a feed, not a watch page
+  };
+  var isOffscreen = (visibleFraction2) => visibleFraction2 < PAUSE_VISIBLE;
+  var scrollable = (el) => {
+    const cs = getComputedStyle(el);
+    return /(auto|scroll|overlay)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 4;
+  };
+  var scrollerOf = (el) => {
+    for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      if (scrollable(e)) return e;
+    }
+    return null;
+  };
+  var hasContentBelow = (box, self) => {
+    try {
+      const sc = scrollerOf(self);
+      const root = document.scrollingElement || document.documentElement;
+      const vw = sc ? sc.clientWidth : innerWidth;
+      const vh = sc ? sc.clientHeight : innerHeight;
+      const top0 = sc ? sc.getBoundingClientRect().top : 0;
+      const scrollTop = sc ? sc.scrollTop : root.scrollTop;
+      const height = sc ? sc.scrollHeight : root.scrollHeight;
+      const absTop = box.top - top0 + scrollTop;
+      const absBottom = box.bottom - top0 + scrollTop;
+      const w = box.width, h = box.height;
+      if (!vw || !vh || w < vw * WATCH.minWidth || w * h < vw * vh * WATCH.minArea) return false;
+      if (absTop > vh * WATCH.maxTop) return false;
+      if (height - absBottom < vh * WATCH.roomBelow) return false;
+      const mine = box.width * box.height;
+      for (const o of allVideos()) {
+        if (o === self || self && self.contains && self.contains(o)) continue;
+        const r = o.getBoundingClientRect();
+        if (r.width * r.height >= mine * WATCH.rivalArea && !(r.top === box.top && r.left === box.left)) return false;
+      }
+      for (const f of document.querySelectorAll("iframe")) {
+        if (f === self) continue;
+        const r = f.getBoundingClientRect();
+        if (r.width * r.height >= mine * WATCH.rivalArea && !(r.top === box.top && r.left === box.left)) return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+  var mayPauseOffscreen = (box, self) => {
+    if (!enabled() || onYouTube || document.visibilityState !== "visible") return false;
+    if (hasContentBelow(box, self)) {
+      log2("offscreen-skip", { why: "watch-layout", w: Math.round(box.width), h: Math.round(box.height) });
+      return false;
+    }
+    return true;
+  };
+
   // src/content/audio.js
   var HOLD_MS = 350;
   var EXPAND_HOLD_MS = Infinity;
@@ -886,6 +963,12 @@
     return best;
   };
   var playingFrames = /* @__PURE__ */ new Map();
+  var tellPlaying = (on) => {
+    if (inFrame) try {
+      parent.postMessage({ xvk: "state", playing: on }, "*");
+    } catch (_) {
+    }
+  };
   var pauseEmbed = (how) => {
     if (!enabled()) return;
     allVideos().forEach((v) => {
@@ -899,6 +982,36 @@
       } catch (_) {
       }
     });
+  };
+  var sweepFrames = () => {
+    if (!enabled() || document.visibilityState !== "visible") return;
+    for (const [f, on] of [...playingFrames]) {
+      if (!f.isConnected) {
+        playingFrames.delete(f);
+        continue;
+      }
+      if (!on) continue;
+      const r = f.getBoundingClientRect();
+      const area = r.width * r.height;
+      if (!area) continue;
+      const l = Math.max(r.left, 0), t = Math.max(r.top, 0);
+      const rt = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight);
+      const frac = Math.max(0, rt - l) * Math.max(0, b - t) / area;
+      if (isOffscreen(frac) && mayPauseOffscreen(r, f)) {
+        log("offscreen-frame", { visible: +frac.toFixed(2), how: "parent" });
+        try {
+          f.contentWindow.postMessage({ xvk: "pause" }, "*");
+        } catch (_) {
+        }
+      }
+    }
+  };
+  var sweepAt = 0;
+  var scheduleSweep = () => {
+    if (!sweepAt) sweepAt = setTimeout(() => {
+      sweepAt = 0;
+      sweepFrames();
+    }, 150);
   };
   var ptrSent = false;
   var focusedFrame = null;
@@ -1280,9 +1393,8 @@
     }
   };
   var pauseIfOffscreen = (v, f) => {
-    if (!enabled() || onYouTube || document.visibilityState !== "visible") return;
     if (!isPlaying(v) || isWindowed(v) || settling(v) || isLiveMedia(v)) return;
-    if (f >= KEEP_VISIBLE) return;
+    if (!isOffscreen(f) || !mayPauseOffscreen(boxOf(v), v)) return;
     log2("offscreen", { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1), how: "io" });
     nativePause.call(v);
   };
@@ -1296,7 +1408,7 @@
       if (before === void 0 || en.intersectionRatio >= before) continue;
       pauseIfOffscreen(v, Math.min(en.intersectionRatio, visibleFraction(v)));
     }
-  }, { threshold: [0, 0.05, 0.2, 0.5, 0.79, 1] }) : null;
+  }, { threshold: [0, 0.05, 0.15, 0.25, 0.3, 0.4, 0.5, 1] }) : null;
   var watchVideos = (deep) => {
     const list = [...document.querySelectorAll("video")];
     for (const r of roots) if (r.host && r.host.isConnected) list.push(...r.querySelectorAll("video"));
@@ -1314,6 +1426,7 @@
         io && io.observe(v);
       } catch (_) {
       }
+      ["playing", "pause", "ended", "emptied"].forEach((t) => v.addEventListener(t, () => tellPlaying(known().some(isPlaying)), true));
       v.addEventListener("playing", () => {
         if (S.settle.video && v !== S.settle.video && performance.now() < S.settle.until && S.settle.video.isConnected) return;
         if (autoplayBlockedNow(v)) return;
@@ -1340,7 +1453,7 @@
   var offscreenCheck = 0;
   var pauseOffscreen = () => {
     offscreenCheck = 0;
-    if (!enabled() || onYouTube || document.visibilityState !== "visible") return;
+    if (!enabled() || document.visibilityState !== "visible") return;
     allVideos().forEach((v) => {
       if (v.paused || v.ended || isWindowed(v) || isLiveMedia(v)) return;
       if (settling(v)) {
@@ -1348,18 +1461,20 @@
         return;
       }
       const f = visibleFraction(v);
-      if (f < KEEP_VISIBLE) {
+      if (isOffscreen(f) && mayPauseOffscreen(boxOf(v), v)) {
         log2("offscreen", { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1) });
         nativePause.call(v);
       }
     });
   };
   var scheduleOffscreenCheck = (ms) => {
-    if (onYouTube) return;
     if (!offscreenCheck) offscreenCheck = setTimeout(pauseOffscreen, ms || 150);
   };
   var installOffscreen = () => {
-    addEventListener("scroll", () => scheduleOffscreenCheck(150), { capture: true, passive: true });
+    addEventListener("scroll", () => {
+      scheduleOffscreenCheck(150);
+      scheduleSweep();
+    }, { capture: true, passive: true });
     addEventListener(
       "pointerup",
       (e) => {

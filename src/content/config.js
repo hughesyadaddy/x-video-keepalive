@@ -5,7 +5,7 @@ export const USER_PAUSE_MS = 800; // input this long before pause() = you want i
 export const EXT_WINDOW_MS = 3000; // X's pause burst after the player is resized by entering/leaving windowed
 export const EXT_ROLLING_MS = 1500; // ...kept open while that burst keeps arriving
 export const MIN_VISIBLE = 0.3; // under this a video is "off screen" for X's pause rule and key targeting
-export const KEEP_VISIBLE = 0.8; // a playing video that drops under this (20% off) is paused
+export const PAUSE_VISIBLE = 0.3; // a playing video with under this much still on screen (over 70% off) is paused
 export const SETTLE_MS = 3500; // how long X's re-mounted copy is silenced after F/Esc
 export const BOX_ID = 'xvk-windowed';
 export const PLAYER = '[data-testid="videoPlayer"]';

@@ -31,13 +31,35 @@
   };
   var DEFAULT_UI = { p: 0, s: 32, h: 10, v: 10 };
   var pick = (a, b, dflt) => a === void 0 || a === null || a === -1 || a === "" ? b === void 0 || b === null || b === "" ? dflt : b : a;
+  var isHostRule = (u) => /^[a-z0-9.-]+$/i.test(u) && u.includes(".");
+  var hostOf = (href) => {
+    try {
+      return new URL(href).hostname.toLowerCase();
+    } catch (_) {
+      return "";
+    }
+  };
+  var ruleMatches = (u, href) => {
+    if (!isHostRule(u)) return href.includes(u);
+    const h = hostOf(href), r = u.toLowerCase();
+    return h === r || h.endsWith("." + r);
+  };
   var matchUrlSetting = (urlSettings, href) => {
     let best = null;
     for (const s of urlSettings || []) {
       if (!s || !s.u) continue;
-      if (href.includes(s.u) && (!best || s.u.length > best.u.length)) best = s;
+      if (ruleMatches(s.u, href) && (!best || s.u.length > best.u.length)) best = s;
     }
     return best;
+  };
+  var withSiteEnabled = (urlSettings, host2, on, globalOn = true) => {
+    const list = (urlSettings || []).filter((x) => x && x.u);
+    const old = list.find((x) => x.u === host2);
+    const rest = list.filter((x) => x.u !== host2);
+    const dflt = globalOn && !conferenceHostMatch(host2);
+    const hasUi = old && old.i && Object.values(old.i).some((v) => v !== void 0 && v !== null && v !== "" && v !== -1);
+    if (on === dflt && !hasUi) return rest;
+    return [...rest, { u: host2, e: on, i: old && old.i || {} }];
   };
   var resolveSettings = (data, hostname, href) => {
     const d = data && data.defaultSettings || { e: true, i: { ...DEFAULT_UI } };
@@ -114,11 +136,9 @@
     });
   });
   $("site").addEventListener("change", () => {
-    chrome.storage.sync.get(["urlSettings"], (data) => {
-      const old = (data.urlSettings || []).find((x) => x.u === host);
-      const without = (data.urlSettings || []).filter((x) => x.u !== host);
-      without.push({ u: host, e: $("site").checked, i: old && old.i || {} });
-      chrome.storage.sync.set({ urlSettings: without }, () => load());
+    chrome.storage.sync.get(["defaultSettings", "urlSettings"], (data) => {
+      const globalOn = !(data.defaultSettings && data.defaultSettings.e === false);
+      chrome.storage.sync.set({ urlSettings: withSiteEnabled(data.urlSettings, host, $("site").checked, globalOn) }, () => load());
     });
   });
   $("opts").addEventListener("click", () => chrome.runtime.openOptionsPage());

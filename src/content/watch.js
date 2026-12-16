@@ -1,12 +1,13 @@
 // One video at a time, and nothing playing off screen: per-element watching, sweep and observers.
-import { nativePause, KEEP_VISIBLE, onYouTube } from './config.js';
+import { nativePause } from './config.js';
 import { S } from './state.js';
 import { log, tag } from './log.js';
 import { roots, scanRoots } from './shadow.js';
-import { visibleFraction } from './geometry.js';
+import { visibleFraction, boxOf } from './geometry.js';
+import { isOffscreen, mayPauseOffscreen } from './policy.js';
 import { isWindowed, windowedVideo } from './windowed.js';
 import { settling, onPlay, ownedAt } from './ownership.js';
-import { tellHasVideo } from './frames.js';
+import { tellHasVideo, tellPlaying } from './frames.js';
 import { autoplayBlockedNow } from './autoplay.js';
 import { isLiveMedia } from './live.js';
 import { enabled } from './enable.js';
@@ -44,9 +45,8 @@ export const soloSweep = () => {
   }
 };
 export const pauseIfOffscreen = (v, f) => {
-  if (!enabled() || onYouTube || document.visibilityState !== 'visible') return;
   if (!isPlaying(v) || isWindowed(v) || settling(v) || isLiveMedia(v)) return;
-  if (f >= KEEP_VISIBLE) return;
+  if (!isOffscreen(f) || !mayPauseOffscreen(boxOf(v), v)) return;
   log('offscreen', { visible: +f.toFixed(2), ct: +v.currentTime.toFixed(1), how: 'io' });
   nativePause.call(v);
 };
@@ -63,7 +63,7 @@ const io = 'IntersectionObserver' in window
         if (before === undefined || en.intersectionRatio >= before) continue;
         pauseIfOffscreen(v, Math.min(en.intersectionRatio, visibleFraction(v)));
       }
-    }, { threshold: [0, 0.05, 0.2, 0.5, 0.79, 1] })
+    }, { threshold: [0, 0.05, 0.15, 0.25, 0.3, 0.4, 0.5, 1] })
   : null;
 // Every video the page has: observed for the off-screen rule and watched for `playing`, so a
 // play fires the one-at-a-time rule even when the document listener cannot see it.
@@ -78,6 +78,8 @@ export const watchVideos = (deep) => {
     watched.add(v);
     tellHasVideo();
     try { io && io.observe(v); } catch (_) {}
+    // The page that scrolls an embed is its parent, so each play and pause is reported up (frames.js sweepFrames).
+    ['playing', 'pause', 'ended', 'emptied'].forEach((t) => v.addEventListener(t, () => tellPlaying(known().some(isPlaying)), true));
     v.addEventListener('playing', () => {
       // X's re-mounted copy right after F/Esc is never the one you want: it must not become the keeper.
       if (S.settle.video && v !== S.settle.video && performance.now() < S.settle.until && S.settle.video.isConnected) return;

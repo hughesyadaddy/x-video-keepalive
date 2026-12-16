@@ -1,4 +1,4 @@
-import { resolveSettings } from './shared/settings.js';
+import { resolveSettings, withSiteEnabled } from './shared/settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -57,11 +57,9 @@ $('global').addEventListener('change', () => {
 });
 
 $('site').addEventListener('change', () => {
-  chrome.storage.sync.get(['urlSettings'], (data) => {
-    const old = (data.urlSettings || []).find((x) => x.u === host);
-    const without = (data.urlSettings || []).filter((x) => x.u !== host);
-    without.push({ u: host, e: $('site').checked, i: (old && old.i) || {} });
-    chrome.storage.sync.set({ urlSettings: without }, () => load());
+  chrome.storage.sync.get(['defaultSettings', 'urlSettings'], (data) => {
+    const globalOn = !(data.defaultSettings && data.defaultSettings.e === false);
+    chrome.storage.sync.set({ urlSettings: withSiteEnabled(data.urlSettings, host, $('site').checked, globalOn) }, () => load());
   });
 });
 

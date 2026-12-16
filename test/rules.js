@@ -68,7 +68,7 @@ const setCfg = (page, cfg) => page.evaluate((c) => document.dispatchEvent(new Cu
   await page.mouse.move(1300, 860);
   await page.mouse.wheel({ deltaY: 600 });
   await sleep(700);
-  check('scrolling a playing video 20% off screen pauses it', !(await playing(page, 'a')), await page.evaluate(() => window.__xvkLog.slice(-5)));
+  check('scrolling a playing video 70% off screen pauses it', !(await playing(page, 'a')), await page.evaluate(() => window.__xvkLog.slice(-5)));
 
   // 3. The expand button: in the video's corner, the configured size, and it round-trips.
   await page.evaluate(() => window.scrollTo(0, 0));

@@ -31,13 +31,35 @@ var conferenceHostMatch = (hostname) => {
 };
 var DEFAULT_UI = { p: 0, s: 32, h: 10, v: 10 };
 var pick = (a, b, dflt) => a === void 0 || a === null || a === -1 || a === "" ? b === void 0 || b === null || b === "" ? dflt : b : a;
+var isHostRule = (u) => /^[a-z0-9.-]+$/i.test(u) && u.includes(".");
+var hostOf = (href) => {
+  try {
+    return new URL(href).hostname.toLowerCase();
+  } catch (_) {
+    return "";
+  }
+};
+var ruleMatches = (u, href) => {
+  if (!isHostRule(u)) return href.includes(u);
+  const h = hostOf(href), r = u.toLowerCase();
+  return h === r || h.endsWith("." + r);
+};
 var matchUrlSetting = (urlSettings, href) => {
   let best = null;
   for (const s of urlSettings || []) {
     if (!s || !s.u) continue;
-    if (href.includes(s.u) && (!best || s.u.length > best.u.length)) best = s;
+    if (ruleMatches(s.u, href) && (!best || s.u.length > best.u.length)) best = s;
   }
   return best;
+};
+var withSiteEnabled = (urlSettings, host, on, globalOn = true) => {
+  const list = (urlSettings || []).filter((x) => x && x.u);
+  const old = list.find((x) => x.u === host);
+  const rest = list.filter((x) => x.u !== host);
+  const dflt = globalOn && !conferenceHostMatch(host);
+  const hasUi = old && old.i && Object.values(old.i).some((v) => v !== void 0 && v !== null && v !== "" && v !== -1);
+  if (on === dflt && !hasUi) return rest;
+  return [...rest, { u: host, e: on, i: old && old.i || {} }];
 };
 var resolveSettings = (data, hostname, href) => {
   const d = data && data.defaultSettings || { e: true, i: { ...DEFAULT_UI } };
@@ -110,4 +132,55 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.tabs.query({}, (tabs) => {
     for (const t of tabs) if (t.id && t.url) paintTab(t.id, t.url);
   });
+});
+var MENU_SITE = "xvk-site";
+var MENU_ALL = "xvk-all";
+var hostOfUrl = (url) => {
+  try {
+    return /^https?:/i.test(url) ? new URL(url).hostname : "";
+  } catch (_) {
+    return "";
+  }
+};
+var paintMenu = async (tab) => {
+  const host = tab && tab.url ? hostOfUrl(tab.url) : "";
+  const data = await chrome.storage.sync.get(["defaultSettings", "urlSettings"]);
+  const cfg = resolveSettings(data, host, tab && tab.url || "");
+  try {
+    await chrome.contextMenus.update(MENU_SITE, {
+      title: host ? cfg.e ? `Turn off on ${host}` : `Turn on for ${host}` : "Turn off on this site",
+      enabled: !!host
+    });
+    await chrome.contextMenus.update(MENU_ALL, { title: cfg.globalOn ? "Turn off everywhere" : "Turn on everywhere" });
+  } catch (_) {
+  }
+};
+var buildMenu = () => {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: MENU_SITE, title: "Turn off on this site", contexts: ["action"] });
+    chrome.contextMenus.create({ id: MENU_ALL, title: "Turn off everywhere", contexts: ["action"] });
+    chrome.tabs.query({ active: true, currentWindow: true }, ([t]) => t && paintMenu(t));
+  });
+};
+chrome.runtime.onInstalled.addListener(buildMenu);
+chrome.runtime.onStartup.addListener(buildMenu);
+chrome.tabs.onActivated.addListener(({ tabId }) => chrome.tabs.get(tabId, (t) => t && paintMenu(t)));
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status === "complete" && tab.active) paintMenu(tab);
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "sync") return;
+  chrome.tabs.query({ active: true, currentWindow: true }, ([t]) => t && paintMenu(t));
+});
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  const data = await chrome.storage.sync.get(["defaultSettings", "urlSettings"]);
+  const d = data.defaultSettings || { e: true, i: { p: 0, s: 32, h: 10, v: 10 } };
+  if (info.menuItemId === MENU_ALL) {
+    await chrome.storage.sync.set({ defaultSettings: { ...d, e: d.e === false } });
+    return;
+  }
+  const host = tab && tab.url ? hostOfUrl(tab.url) : "";
+  if (!host) return;
+  const now = resolveSettings(data, host, tab.url).e;
+  await chrome.storage.sync.set({ urlSettings: withSiteEnabled(data.urlSettings, host, !now, d.e !== false) });
 });
