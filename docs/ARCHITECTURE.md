@@ -33,6 +33,7 @@ Why: `content.js` is one 880-line closure. Everything shares state through `let`
 | 7 | `toplayer.js` | `onTop, toTop, offTop`, the 300 ms top-layer re-raise loop | `toTop, offTop, installTopGuard()` |
 | 8 | `scroll.js` | `lockScroll, noScroll`, `saveScroll, restoreScroll` | `installScrollLock(), lockScroll, saveScroll, restoreScroll` |
 | 9 | `windowed.js` | `win` handling: `isWindowed, windowedVideo, FIT, applyFit, unrotate, flat, enterWindowed, leaveWindowed, boxWatch, styleWatch` | same |
+| 9a | `controls.js` | the windowed video's own control bar: `BAR_ID, mountControls` (play/mute, timeline, time, exit; replaces Chrome's native bar while windowed) | same |
 | 10 | `media.js` | `expandable, mediaUnderPointer, openMedia, closeMedia` | same |
 | 11 | `frames.js` | `tellParent, grown, iframeOf, GROW, shrink`, message handler, `frameUnderPointer` | `installFrames(), tellParent, grown, frameUnderPointer` |
 | 12 | `targeting.js` | `videoUnderPointer, targetVideo` | same |

@@ -9,7 +9,7 @@ const src = fs.readFileSync(path.resolve(__dirname, '../content.js'), 'utf8');
 const exe = process.argv[2] || '/usr/bin/chromium';
 const box = (page, id) => page.$eval('#' + id, (v) => { const r = v.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 3 }; });
 const st = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('video')].map((v) => [v.id, v.paused ? 'paused' : 'playing'])));
-const wf = (page) => page.evaluate(() => { const b = document.getElementById('xvk-windowed'); const v = b && b.querySelector('video'); const r = v && v.getBoundingClientRect(); return { on: document.documentElement.hasAttribute('data-xvk-windowed'), id: v && v.id, rect: r && [r.left, r.top, r.width, r.height].map(Math.round), vp: [innerWidth, innerHeight], controls: v && v.controls, muted: v && v.muted, playing: v && !v.paused }; });
+const wf = (page) => page.evaluate(() => { const b = document.getElementById('xvk-windowed'); const v = b && b.querySelector('video'); const r = v && v.getBoundingClientRect(); return { on: document.documentElement.hasAttribute('data-xvk-windowed'), id: v && v.id, rect: r && [r.left, r.top, r.width, r.height].map(Math.round), vp: [innerWidth, innerHeight], controls: v && v.controls, bar: !!(b && b.querySelector('#xvk-ctl')), muted: v && v.muted, playing: v && !v.paused }; });
 let fails = 0;
 const check = (name, ok, info) => { if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : ' ' + JSON.stringify(info))); };
 (async () => {
@@ -26,7 +26,7 @@ const check = (name, ok, info) => { if (!ok) fails++; console.log((ok ? 'PASS ' 
   await page.keyboard.press('f');
   await sleep(600);
   let w = await wf(page);
-  check('F enters windowed over a', w.on && w.id === 'a' && w.rect[2] === w.vp[0] && w.rect[3] === w.vp[1] && w.controls && w.playing && !w.muted, w);
+  check('F enters windowed over a', w.on && w.id === 'a' && w.rect[2] === w.vp[0] && w.rect[3] === w.vp[1] && !w.controls && w.bar && w.playing && !w.muted, w);
   await page.keyboard.press('Space');
   await sleep(300);
   check('Space pauses windowed', (await st(page)).a === 'paused', await st(page));

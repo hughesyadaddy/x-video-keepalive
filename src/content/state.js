@@ -10,7 +10,7 @@ export const S = {
   mx: -1, // pointer position, -1 when it is over no page
   my: -1,
   ptrFrame: null, // the iframe the pointer is inside (it told us), or null
-  // windowed fullscreen: { video, box, holder, style, controls, wasPlaying, scrolls } or null
+  // windowed fullscreen: { video, box, holder, style, controls, wasPlaying, scrolls, ctl } or null
   win: null,
   // expanded image / GIF: { el, box, scrolls } or null
   overlay: null,

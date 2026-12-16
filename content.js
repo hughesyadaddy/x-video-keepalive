@@ -100,7 +100,7 @@
     my: -1,
     ptrFrame: null,
     // the iframe the pointer is inside (it told us), or null
-    // windowed fullscreen: { video, box, holder, style, controls, wasPlaying, scrolls } or null
+    // windowed fullscreen: { video, box, holder, style, controls, wasPlaying, scrolls, ctl } or null
     win: null,
     // expanded image / GIF: { el, box, scrolls } or null
     overlay: null,
@@ -1183,6 +1183,172 @@
     return false;
   };
 
+  // src/content/controls.js
+  var BAR_ID = "xvk-ctl";
+  var NS2 = "http://www.w3.org/2000/svg";
+  var ICON = {
+    play: "M8 5v14l11-7z",
+    pause: "M6 5h4v14H6zM14 5h4v14h-4z",
+    sound: "M4 9v6h4l5 4V5L8 9H4z",
+    mute: "M4 9v6h4l3 2.4v-10.8L8 9H4z",
+    exit: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"
+  };
+  var SHADOW = "0 1px 3px rgba(0,0,0,.85)";
+  var fmt = (t) => {
+    t = Math.max(0, Math.floor(t || 0));
+    const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+    return h ? h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") : m + ":" + String(s).padStart(2, "0");
+  };
+  var icon = (d, filled) => {
+    const svg = document.createElementNS(NS2, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "20");
+    svg.setAttribute("height", "20");
+    svg.style.cssText = "display:block!important;pointer-events:none!important;";
+    const p = document.createElementNS(NS2, "path");
+    p.setAttribute("d", d);
+    if (filled) p.setAttribute("fill", "#fff");
+    else {
+      p.setAttribute("fill", "none");
+      p.setAttribute("stroke", "#fff");
+      p.setAttribute("stroke-width", "2.2");
+      p.setAttribute("stroke-linecap", "round");
+      p.setAttribute("stroke-linejoin", "round");
+    }
+    svg.appendChild(p);
+    return svg;
+  };
+  var button = (label) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    b.style.cssText = "all:unset!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 auto!important;width:28px!important;height:28px!important;padding:0!important;margin:0!important;background:transparent!important;border:0!important;border-radius:6px!important;cursor:pointer!important;opacity:.85!important;filter:drop-shadow(" + SHADOW + ")!important;color:#fff!important;";
+    b.addEventListener("mouseenter", () => b.style.setProperty("opacity", "1", "important"));
+    b.addEventListener("mouseleave", () => b.style.setProperty("opacity", ".85", "important"));
+    return b;
+  };
+  var mountControls = (box, v) => {
+    const bar = document.createElement("div");
+    bar.id = BAR_ID;
+    bar.style.cssText = "box-sizing:border-box!important;position:absolute!important;left:0!important;right:0!important;bottom:0!important;height:40px!important;display:flex!important;align-items:center!important;gap:8px!important;padding:0 12px!important;margin:0!important;background:transparent!important;border:0!important;z-index:2!important;pointer-events:auto!important;font:500 12px/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif!important;color:#fff!important;user-select:none!important;-webkit-user-select:none!important;";
+    const play = button("Play/Pause (Space)");
+    const playIcon = icon(ICON.pause, true);
+    play.appendChild(playIcon);
+    const mute2 = button("Mute (M)");
+    const muteIcon = icon(ICON.sound, true);
+    mute2.appendChild(muteIcon);
+    const seek2 = document.createElement("div");
+    seek2.setAttribute("role", "slider");
+    seek2.setAttribute("aria-label", "Seek");
+    seek2.style.cssText = "flex:1 1 auto!important;min-width:40px!important;height:28px!important;display:flex!important;align-items:center!important;position:relative!important;cursor:pointer!important;touch-action:none!important;background:transparent!important;padding:0!important;margin:0 4px!important;";
+    const track2 = document.createElement("div");
+    track2.style.cssText = "position:relative!important;width:100%!important;height:3px!important;border-radius:2px!important;background:rgba(255,255,255,.32)!important;box-shadow:" + SHADOW + "!important;";
+    const fill = document.createElement("div");
+    fill.style.cssText = "position:absolute!important;left:0!important;top:0!important;bottom:0!important;width:0%!important;border-radius:2px!important;background:#fff!important;pointer-events:none!important;";
+    const thumb = document.createElement("div");
+    thumb.style.cssText = "position:absolute!important;top:50%!important;left:0%!important;width:10px!important;height:10px!important;margin:0!important;border-radius:50%!important;background:#fff!important;transform:translate(-50%,-50%)!important;box-shadow:" + SHADOW + "!important;pointer-events:none!important;";
+    track2.append(fill, thumb);
+    seek2.appendChild(track2);
+    const time = document.createElement("span");
+    time.style.cssText = "flex:0 0 auto!important;min-width:72px!important;text-align:right!important;white-space:nowrap!important;font-variant-numeric:tabular-nums!important;text-shadow:" + SHADOW + "!important;color:#fff!important;background:transparent!important;";
+    const exit = button("Leave windowed fullscreen (F or Esc)");
+    exit.appendChild(icon(ICON.exit, false));
+    bar.append(play, mute2, seek2, time, exit);
+    box.appendChild(bar);
+    ["pointerdown", "pointerup", "pointermove", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "wheel"].forEach((t) => bar.addEventListener(t, (e) => e.stopPropagation(), false));
+    bar.addEventListener("pointerdown", (e) => e.stopPropagation(), true);
+    let dragging = false;
+    let raf = 0;
+    const duration = () => isFinite(v.duration) && v.duration > 0 && !isLiveMedia(v) ? v.duration : 0;
+    const paint = () => {
+      const d = duration();
+      const pct = d ? Math.min(100, Math.max(0, v.currentTime / d * 100)) : 0;
+      fill.style.setProperty("width", pct + "%", "important");
+      thumb.style.setProperty("left", pct + "%", "important");
+      if (d) {
+        seek2.style.setProperty("display", "flex", "important");
+        time.textContent = fmt(v.currentTime) + " / " + fmt(d);
+        seek2.setAttribute("aria-valuenow", String(Math.round(pct)));
+      } else {
+        seek2.style.setProperty("display", "none", "important");
+        time.textContent = isLiveMedia(v) || v.duration === Infinity ? "LIVE" : fmt(v.currentTime);
+      }
+      playIcon.querySelector("path").setAttribute("d", v.paused ? ICON.play : ICON.pause);
+      play.setAttribute("aria-label", v.paused ? "Play (Space)" : "Pause (Space)");
+      play.title = play.getAttribute("aria-label");
+      muteIcon.querySelector("path").setAttribute("d", v.muted || v.volume === 0 ? ICON.mute : ICON.sound);
+    };
+    const loop = () => {
+      paint();
+      raf = v.isConnected && !v.paused ? requestAnimationFrame(loop) : 0;
+    };
+    const wake = () => {
+      paint();
+      if (!raf && !v.paused) raf = requestAnimationFrame(loop);
+    };
+    const seekTo = (x) => {
+      const d = duration();
+      if (!d) return;
+      const r = seek2.getBoundingClientRect();
+      const ratio2 = Math.min(1, Math.max(0, (x - r.left) / Math.max(1, r.width)));
+      v.currentTime = ratio2 * d;
+      paint();
+    };
+    seek2.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || !duration()) return;
+      e.preventDefault();
+      dragging = true;
+      try {
+        seek2.setPointerCapture(e.pointerId);
+      } catch (_) {
+      }
+      seekTo(e.clientX);
+    });
+    seek2.addEventListener("pointermove", (e) => {
+      if (dragging) seekTo(e.clientX);
+    });
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      try {
+        seek2.releasePointerCapture(e.pointerId);
+      } catch (_) {
+      }
+      log2("seek", { t: Math.round(v.currentTime * 100) / 100 });
+      paint();
+    };
+    seek2.addEventListener("pointerup", endDrag);
+    seek2.addEventListener("pointercancel", endDrag);
+    play.addEventListener("click", () => {
+      if (v.paused) playOrMuted(v);
+      else {
+        stopHold(v);
+        nativePause.call(v);
+      }
+      paint();
+    });
+    mute2.addEventListener("click", () => {
+      v.muted = !v.muted;
+      if (!v.muted && v.volume === 0) v.volume = 1;
+      paint();
+    });
+    exit.addEventListener("click", () => {
+      leaveWindowed();
+    });
+    const EVENTS = ["play", "pause", "playing", "timeupdate", "durationchange", "loadedmetadata", "seeked", "volumechange", "ratechange", "emptied"];
+    EVENTS.forEach((t) => v.addEventListener(t, wake));
+    paint();
+    wake();
+    log2("controls", {});
+    return { bar, stop: () => {
+      EVENTS.forEach((t) => v.removeEventListener(t, wake));
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      bar.remove();
+    } };
+  };
+
   // src/content/windowed.js
   var isWindowed = (v) => !!S.win && S.win.video === v;
   var windowedVideo = () => S.win && S.win.video.isConnected ? S.win.video : void 0;
@@ -1204,6 +1370,7 @@
     ["display", "block"]
   ];
   var applyFit = (v) => {
+    if (v.controls) v.controls = false;
     for (const [k, val] of FIT) {
       if (v.style.getPropertyValue(k) !== val || v.style.getPropertyPriority(k) !== "important") v.style.setProperty(k, val, "important");
     }
@@ -1233,9 +1400,9 @@
     mount.appendChild(box);
     toTop(box);
     box.appendChild(v);
-    v.controls = true;
+    S.win.ctl = mountControls(box, v);
     applyFit(v);
-    styleWatch.observe(v, { attributes: true, attributeFilter: ["style"] });
+    styleWatch.observe(v, { attributes: true, attributeFilter: ["style", "controls"] });
     boxWatch.observe(box, { childList: true });
     document.documentElement.setAttribute("data-xvk-windowed", "");
     if (S.win.wasPlaying) playOrMuted(v);
@@ -1246,8 +1413,12 @@
   };
   var leaveWindowed = () => {
     if (!S.win) return false;
-    const { video: v, box, holder, style, controls, wasPlaying, scrolls } = S.win;
+    const { video: v, box, holder, style, controls, wasPlaying, scrolls, ctl } = S.win;
     S.win = null;
+    try {
+      ctl && ctl.stop();
+    } catch (_) {
+    }
     stopHold(v);
     styleWatch.disconnect();
     boxWatch.disconnect();
@@ -1274,8 +1445,12 @@
   };
   var boxWatch = new MutationObserver(() => {
     if (S.win && S.win.video.parentNode !== S.win.box) {
-      const { box, holder } = S.win;
+      const { box, holder, ctl } = S.win;
       S.win = null;
+      try {
+        ctl && ctl.stop();
+      } catch (_) {
+      }
       styleWatch.disconnect();
       boxWatch.disconnect();
       holder.remove();
@@ -1590,9 +1765,9 @@
       "click",
       (e) => {
         const v = e.composedPath ? e.composedPath()[0] : e.target;
-        if (!enabled() || !e.isTrusted || !(v instanceof HTMLVideoElement) || !v.controls || isLiveMedia(v)) return;
+        if (!enabled() || !e.isTrusted || !(v instanceof HTMLVideoElement) || !v.controls && !isWindowed(v) || isLiveMedia(v)) return;
         const r = v.getBoundingClientRect();
-        if (e.clientY > r.bottom - 48) return;
+        if (!isWindowed(v) && e.clientY > r.bottom - 48) return;
         const wasPaused = v.paused;
         if (isWindowed(v)) e.stopImmediatePropagation();
         setTimeout(() => {

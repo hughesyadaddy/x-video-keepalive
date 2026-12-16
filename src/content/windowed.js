@@ -9,12 +9,14 @@ import { lockScroll, saveScroll, restoreScroll } from './scroll.js';
 import { tellParent } from './frames.js';
 import { setAudible, holdAudible, stopHold, EXPAND_HOLD_MS } from './audio.js';
 import { allowPlay, playOrMuted } from './autoplay.js';
+import { mountControls } from './controls.js';
 
 // ---- windowed fullscreen (built in) -------------------------------------
 // The <video> moves into a fixed, full-viewport black box on <body>; a comment node marks
 // its place so leaving puts it back exactly where it was. Moving a video pauses it, so a
-// video that was playing is resumed. Native controls are switched on while windowed.
-// S.win: { video, box, holder, style, controls, wasPlaying }
+// video that was playing is resumed. Chrome's native controls are switched off while windowed;
+// controls.js draws our own slim transparent bar (play/mute, timeline, time, exit) inside the box.
+// S.win: { video, box, holder, style, controls, wasPlaying, scrolls, ctl }
 export const isWindowed = (v) => !!S.win && S.win.video === v;
 export const windowedVideo = () => (S.win && S.win.video.isConnected ? S.win.video : undefined);
 const FIT = [
@@ -23,6 +25,7 @@ const FIT = [
   ['object-fit', 'contain'], ['background', '#000'], ['display', 'block'],
 ];
 export const applyFit = (v) => {
+  if (v.controls) v.controls = false; // our bar (controls.js) replaces Chrome's tall native one
   for (const [k, val] of FIT) {
     if (v.style.getPropertyValue(k) !== val || v.style.getPropertyPriority(k) !== 'important') v.style.setProperty(k, val, 'important');
   }
@@ -56,9 +59,9 @@ export const enterWindowed = (v) => {
   mount.appendChild(box);
   toTop(box);
   box.appendChild(v);
-  v.controls = true;
+  S.win.ctl = mountControls(box, v);
   applyFit(v);
-  styleWatch.observe(v, { attributes: true, attributeFilter: ['style'] });
+  styleWatch.observe(v, { attributes: true, attributeFilter: ['style', 'controls'] });
   boxWatch.observe(box, { childList: true });
   document.documentElement.setAttribute('data-xvk-windowed', '');
   if (S.win.wasPlaying) playOrMuted(v);
@@ -71,8 +74,9 @@ export const enterWindowed = (v) => {
 };
 export const leaveWindowed = () => {
   if (!S.win) return false;
-  const { video: v, box, holder, style, controls, wasPlaying, scrolls } = S.win;
+  const { video: v, box, holder, style, controls, wasPlaying, scrolls, ctl } = S.win;
   S.win = null;
+  try { ctl && ctl.stop(); } catch (_) {}
   stopHold(v);
   styleWatch.disconnect();
   boxWatch.disconnect();
@@ -93,7 +97,7 @@ export const leaveWindowed = () => {
   return true;
 };
 // The site pulled the video out of our box (a re-render): clean up instead of leaving a black box.
-const boxWatch = new MutationObserver(() => { if (S.win && S.win.video.parentNode !== S.win.box) { const { box, holder } = S.win; S.win = null; styleWatch.disconnect(); boxWatch.disconnect(); holder.remove(); box.remove(); document.documentElement.removeAttribute('data-xvk-windowed'); tellParent(false); } });
+const boxWatch = new MutationObserver(() => { if (S.win && S.win.video.parentNode !== S.win.box) { const { box, holder, ctl } = S.win; S.win = null; try { ctl && ctl.stop(); } catch (_) {} styleWatch.disconnect(); boxWatch.disconnect(); holder.remove(); box.remove(); document.documentElement.removeAttribute('data-xvk-windowed'); tellParent(false); } });
 // X rotates some videos itself with an inline `transform: rotate(+-90deg) scale(1.005)` on
 // the <video> (live streams follow the camera orientation and can change mid-stream).
 // Windowed, that would turn the full-screen box into a cropped strip, so only the turn is

@@ -115,9 +115,9 @@ export const installKeys = () => {
     'click',
     (e) => {
       const v = e.composedPath ? e.composedPath()[0] : e.target; // through shadow roots
-      if (!enabled() || !e.isTrusted || !(v instanceof HTMLVideoElement) || !v.controls || isLiveMedia(v)) return;
+      if (!enabled() || !e.isTrusted || !(v instanceof HTMLVideoElement) || (!v.controls && !isWindowed(v)) || isLiveMedia(v)) return;
       const r = v.getBoundingClientRect();
-      if (e.clientY > r.bottom - 48) return; // native control bar
+      if (!isWindowed(v) && e.clientY > r.bottom - 48) return; // native control bar
       const wasPaused = v.paused;
       if (isWindowed(v)) e.stopImmediatePropagation();
       setTimeout(() => {

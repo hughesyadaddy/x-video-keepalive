@@ -7,7 +7,7 @@ bad=0
 node unit/conference.mjs >/dev/null && node unit/sites.mjs >/dev/null && unit_ok=ok || unit_ok=FAIL
 echo "$unit_ok unit-conference"
 [ "$unit_ok" = ok ] || bad=1
-for t in features rules masteroff xguard media standalone youtube conference livemedia inputs xremount embed embedlink scrollkeep xform settings dsd bridge-orphan feed scrollbar mute embedpause embedptr multiframe embedkey autoplay embedscroll watchlayout embedexpand embedfocus regress; do
+for t in features controls rules masteroff xguard media standalone youtube conference livemedia inputs xremount embed embedlink scrollkeep xform settings dsd bridge-orphan feed scrollbar mute embedpause embedptr multiframe embedkey autoplay embedscroll watchlayout embedexpand embedfocus regress; do
   case $t in
     embed|feed|scrollbar) out=$(timeout 150 node $t.js ../content.js "$CH" 2>&1 | tail -3 | tr '\n' ' ') ;;
     *) out=$(timeout 150 node $t.js "$CH" 2>&1 | tail -3 | tr '\n' ' ') ;;
