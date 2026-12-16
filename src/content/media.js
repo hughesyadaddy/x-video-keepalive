@@ -21,7 +21,6 @@ export const expandable = (el) => {
   const ratio = r.width / r.height;
   if (ratio > 6 || ratio < 1 / 6) return false; // banners, dividers, sprite strips
   const img = el.tagName === 'IMG' ? el : el.tagName === 'PICTURE' ? el.querySelector('img') : null;
-  if (el.tagName === 'CANVAS') return true;
   if (!img || !(img.currentSrc || img.src)) return false;
   if (!img.complete || !img.naturalWidth) return false;
   if (Math.max(img.naturalWidth, img.naturalHeight) < MIN_NATURAL) return false; // tiny source blown up
@@ -70,6 +69,10 @@ export const openMedia = (el) => {
     // Same pixels, sized by the window; an <img> in a <picture> keeps its source.
     node.removeAttribute('width');
     node.removeAttribute('height');
+    // The copy is ours alone: no id (never a duplicate of the original in the page), no handlers or map.
+    for (const a of ['id', 'usemap', 'ismap', 'onload', 'onerror', 'onclick', 'srcset', 'sizes']) node.removeAttribute(a);
+    node.setAttribute('draggable', 'false');
+    node.setAttribute('alt', '');
     if (el.currentSrc) node.src = el.currentSrc;
   }
   node.style.cssText = 'display:block!important;margin:0!important;max-width:none!important;max-height:none!important;width:100vw!important;height:100vh!important;object-fit:contain!important;position:static!important;transform:none!important;inset:auto!important;';

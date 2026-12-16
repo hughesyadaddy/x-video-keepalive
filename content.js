@@ -640,7 +640,6 @@
     const ratio2 = r.width / r.height;
     if (ratio2 > 6 || ratio2 < 1 / 6) return false;
     const img = el.tagName === "IMG" ? el : el.tagName === "PICTURE" ? el.querySelector("img") : null;
-    if (el.tagName === "CANVAS") return true;
     if (!img || !(img.currentSrc || img.src)) return false;
     if (!img.complete || !img.naturalWidth) return false;
     if (Math.max(img.naturalWidth, img.naturalHeight) < MIN_NATURAL) return false;
@@ -690,6 +689,9 @@
     if (node.tagName === "IMG") {
       node.removeAttribute("width");
       node.removeAttribute("height");
+      for (const a of ["id", "usemap", "ismap", "onload", "onerror", "onclick", "srcset", "sizes"]) node.removeAttribute(a);
+      node.setAttribute("draggable", "false");
+      node.setAttribute("alt", "");
       if (el.currentSrc) node.src = el.currentSrc;
     }
     node.style.cssText = "display:block!important;margin:0!important;max-width:none!important;max-height:none!important;width:100vw!important;height:100vh!important;object-fit:contain!important;position:static!important;transform:none!important;inset:auto!important;";
